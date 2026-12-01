@@ -217,27 +217,38 @@ def delete_mailing(mailing_id: int, user_name: str = "") -> bool:
     return True
 
 
+def clear_template(mailing_id: int) -> None:
+    """Убрать PDF-шаблон, чтобы снова можно было собирать из HTML."""
+    path = template_path(mailing_id)
+    path.unlink(missing_ok=True)
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE mailings SET template_name = '', mode = 'html' WHERE id = ?",
+            (mailing_id,),
+        )
+
+
 def save_upload(mailing_id: int, kind: str, filename: str, data: bytes) -> dict:
-    """Сохранить upload. Для template.pdf сразу mode=pdf, annex пересоберём из файла."""
+    """Сохранить upload. PDF с {{полями}} всегда становится template + mode=pdf."""
     from app import pdf_letters
 
     folder = _dir(mailing_id)
+    # Если в «приложение» положили шаблон с {{полями}} — это шаблон письма.
+    if kind == "annex" and pdf_letters.pdf_bytes_has_placeholders(data):
+        kind = "template"
     safe = "template.pdf" if kind == "template" else "annex.pdf"
     path = folder / safe
     path.write_bytes(data)
     info = {"kind": kind, "path": path, "mode": None, "annex_refreshed": False}
     with db.connect() as conn:
         if kind == "template":
-            # Новый PDF-шаблон = источник правды; не оставляем html-режим
-            # со старым текстом из textarea.
             conn.execute(
                 "UPDATE mailings SET template_name = ?, mode = 'pdf' WHERE id = ?",
                 (filename or safe, mailing_id),
             )
             info["mode"] = "pdf"
             annex = folder / "annex.pdf"
-            # Всегда пересобрать приложения из нового шаблона (если они там есть),
-            # иначе останется annex от прошлого макета.
+            # Пересобрать приложения из нового шаблона, если они внутри.
             if pdf_letters.first_annex_page(path) is not None:
                 scraped = pdf_letters.extract_annex_pages(path, annex)
                 if scraped and scraped.exists():
@@ -247,9 +258,14 @@ def save_upload(mailing_id: int, kind: str, filename: str, data: bytes) -> dict:
                     )
                     info["annex_refreshed"] = True
             else:
-                # В новом файле приложений нет — старый annex не трогаем
-                # (его могли загрузить отдельно).
-                pass
+                # Одностраничный шаблон письма — старый annex от ТЮФ и т.п. снести,
+                # иначе к новому письму прилипнут чужие приложения.
+                if annex.exists():
+                    annex.unlink()
+                conn.execute(
+                    "UPDATE mailings SET annex_name = '' WHERE id = ?",
+                    (mailing_id,),
+                )
         else:
             conn.execute(
                 "UPDATE mailings SET annex_name = ? WHERE id = ?",
@@ -604,11 +620,17 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
     if only_ids is not None:
         wanted = set(only_ids)
         letters = [row for row in letters if row["id"] in wanted]
-    mode = mailing["mode"]
     tpl = template_path(mailing_id)
     annex = annex_path(mailing_id)
-    # HTML-режим: подтянуть актуальную шапку сайта.
-    # PDF-режим: письмо целиком из template.pdf — HTML не трогаем.
+    # Жёсткое правило: если на диске есть template.pdf — письмо ТОЛЬКО из него.
+    # Иначе снова всплывал старый HTML/ТЮФ поверх нового загруженного файла.
+    if tpl.exists():
+        mode = "pdf"
+        if (mailing.get("mode") or "") != "pdf":
+            update_mailing(mailing_id, mode="pdf")
+            mailing["mode"] = "pdf"
+    else:
+        mode = mailing.get("mode") or "html"
     letter_html = mailing.get("letter_html") or ""
     if mode != "pdf":
         synced = pdf_letters.sync_letter_chrome(letter_html)

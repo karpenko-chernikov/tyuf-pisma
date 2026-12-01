@@ -932,15 +932,40 @@ async def mailing_settings(request: Request, mailing_id: int):
     title = str(form.get("title") or "").strip() or "Без названия"
     letter_date = str(form.get("letter_date") or "").strip()
     mode = mode if mode in {"html", "pdf"} else "html"
-    template = form.get("template_pdf")
-    annex = form.get("annex_pdf")
-    template_bytes = b""
-    if template is not None and getattr(template, "filename", None):
-        template_bytes = await template.read()
-    # Загрузка PDF-шаблона всегда включает pdf-режим (иначе письмо снова
-    # соберётся из старого HTML в textarea).
-    if template_bytes:
+
+    async def _read_uploads(field: str) -> list[tuple[str, bytes]]:
+        out: list[tuple[str, bytes]] = []
+        for item in form.getlist(field):
+            name = getattr(item, "filename", None) or ""
+            if not name:
+                continue
+            raw = await item.read()
+            if raw:
+                out.append((name, raw))
+        return out
+
+    template_files = await _read_uploads("template_pdf")
+    annex_files = await _read_uploads("annex_pdf")
+    # Всё из слота template_pdf — шаблон письма.
+    # Из annex_pdf: если внутри {{поля}} — тоже шаблон (частая ошибка загрузки).
+    promoted = list(template_files)
+    real_annex: list[tuple[str, bytes]] = []
+    for name, raw in annex_files:
+        if pdf_letters.pdf_bytes_has_placeholders(raw):
+            promoted.append((name, raw))
+        else:
+            real_annex.append((name, raw))
+
+    template_saved = False
+    if promoted:
+        name, raw = promoted[-1]
+        mailings.save_upload(mailing_id, "template", name, raw)
         mode = "pdf"
+        template_saved = True
+    elif mode == "html" and mailings.template_path(mailing_id).exists():
+        # Явно выбрали «текст на сайте» — убрать старый PDF, иначе он снова победит.
+        mailings.clear_template(mailing_id)
+
     letter_html = str(form.get("letter_html") or "")
     if mode != "pdf":
         letter_html = pdf_letters.sync_letter_chrome(letter_html)
@@ -952,14 +977,11 @@ async def mailing_settings(request: Request, mailing_id: int):
         letter_html=letter_html,
     )
     uploads = []
-    if template_bytes:
-        mailings.save_upload(mailing_id, "template", template.filename, template_bytes)
-        uploads.append("шаблон PDF → режим PDF")
-    if annex is not None and getattr(annex, "filename", None):
-        data = await annex.read()
-        if data:
-            mailings.save_upload(mailing_id, "annex", annex.filename, data)
-            uploads.append("приложение PDF")
+    if template_saved:
+        uploads.append("шаблон PDF")
+    for name, raw in real_annex:
+        mailings.save_upload(mailing_id, "annex", name, raw)
+        uploads.append("приложение PDF")
     bits = []
     if title != (before.get("title") or ""):
         bits.append(f"название → «{title}»")
@@ -977,7 +999,14 @@ async def mailing_settings(request: Request, mailing_id: int):
             detail=f"«{title}»: " + "; ".join(bits),
             href=f"/mailings/{mailing_id}",
         )
-    flash = "saved-template" if template_bytes else "saved"
+    # Сразу пересобрать письма из нового шаблона — иначе на экране старый PDF.
+    if template_saved and mailings.letters_for(mailing_id):
+        mailings.generate_letters(mailing_id, user.get("name") or "")
+        flash = "saved-template-regen"
+    elif template_saved:
+        flash = "saved-template"
+    else:
+        flash = "saved"
     return RedirectResponse(f"/mailings/{mailing_id}?flash={flash}", status_code=303)
 
 

@@ -55,7 +55,8 @@
   </div>
 
   {% if flash == "saved" %}<p class="ok">Настройки сохранены.</p>{% endif %}
-  {% if flash == "saved-template" %}<p class="ok">Новый PDF-шаблон сохранён, режим «PDF-шаблон» включён. Нажмите «Создать письма с подстановкой» — письмо пойдёт из этого файла, не из старого текста.</p>{% endif %}
+  {% if flash == "saved-template" %}<p class="ok">Новый PDF-шаблон сохранён. Писем в рассылке пока нет — добавьте получателей.</p>{% endif %}
+  {% if flash == "saved-template-regen" %}<p class="ok">Новый PDF-шаблон сохранён и письма уже пересобраны из него (не из старого текста).</p>{% endif %}
   {% if flash == "email-saved" %}<p class="ok">Настройки отправки сохранены.</p>{% endif %}
   {% if flash == "send-err" %}<p class="err">Не удалось начать отправку — выберите ящик в блоке «Отправка email» и сохраните.</p>{% endif %}
   {% if flash and flash.startswith("send-") and flash != "send-err" %}
@@ -128,67 +129,60 @@
       <label>Дата в письме <span class="hint">подставляется в {% raw %}{{date}}{% endraw %}</span>
         <input name="letter_date" value="{{ mailing.letter_date }}">
       </label>
-      <fieldset class="mode">
-        <legend>Как собирать письма</legend>
-        <label class="radio"><input type="radio" name="mode" value="html" {% if mailing.mode != "pdf" %}checked{% endif %} data-mode-toggle> Текст на сайте + PDF-приложение</label>
-      <label class="radio"><input type="radio" name="mode" value="pdf" {% if mailing.mode == "pdf" %}checked{% endif %} data-mode-toggle> Один PDF-шаблон с полями {% raw %}{{school}}{% endraw %}</label>
-      <p class="quiet mode-warn" data-mode-panel="html" {% if mailing.mode == "pdf" %}hidden{% endif %}>
-        Письмо берётся из текста ниже (не из PDF-файла). PDF здесь — только приложение после письма.
+      {% if has_template_pdf %}
+      <p class="ok letter-source">
+        Сейчас письмо собирается из PDF:
+        <strong>{{ mailing.template_name or "template.pdf" }}</strong>
+        (текст в поле ниже не используется, пока этот файл на сервере).
       </p>
-      <p class="quiet mode-warn" data-mode-panel="pdf" {% if mailing.mode != "pdf" %}hidden{% endif %}>
-        Письмо целиком из загруженного PDF: подставляются только {% raw %}{{поля}}{% endraw %}.
-        Текст «на сайте» в этом режиме не используется. Загрузка нового шаблона сама включает этот режим.
-        Короткие поля в шапке ок; {% raw %}{{school}}{% endraw %} внутри абзаца может наехать — тогда режим «Текст на сайте».
-      </p>
-    </fieldset>
+      {% else %}
+      <p class="quiet letter-source">Сейчас письмо собирается из текста на сайте.</p>
+      {% endif %}
 
-    <div data-mode-panel="html" {% if mailing.mode == "pdf" %}hidden{% endif %}>
+      <div class="file-slot" data-file-slot>
+        <p class="file-slot-label">PDF-шаблон письма <span class="hint">главный файл с {% raw %}{{полями}}{% endraw %} — Карандаш, ТЮФ…</span></p>
+        {% if mailing.template_name or has_template_pdf %}
+        <p class="file-slot-ok">Сейчас на сервере: <strong>{{ mailing.template_name or "template.pdf" }}</strong></p>
+        {% else %}
+        <p class="quiet">Пока не загружен — используется текст ниже.</p>
+        {% endif %}
+        <label class="file-slot-pick">
+          <span class="file-slot-btn">{{ "Заменить шаблон…" if (mailing.template_name or has_template_pdf) else "Загрузить шаблон…" }}</span>
+          <input type="file" name="template_pdf" accept="application/pdf,.pdf">
+        </label>
+        <p class="file-slot-chosen" data-file-chosen hidden></p>
+      </div>
+
+      <div class="file-slot" data-file-slot>
+        <p class="file-slot-label">Приложение PDF <span class="hint">инфо / задания — только без {% raw %}{{полей}}{% endraw %}</span></p>
+        {% if mailing.annex_name or has_annex_pdf %}
+        <p class="file-slot-ok">На сервере: <strong>{{ mailing.annex_name or "annex.pdf" }}</strong></p>
+        {% else %}
+        <p class="quiet">Необязательно.</p>
+        {% endif %}
+        <label class="file-slot-pick">
+          <span class="file-slot-btn">{{ "Заменить приложение…" if (mailing.annex_name or has_annex_pdf) else "Выбрать приложение…" }}</span>
+          <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
+        </label>
+        <p class="file-slot-chosen" data-file-chosen hidden></p>
+      </div>
+
+      <fieldset class="mode">
+        <legend>Если PDF-шаблона нет</legend>
+        <label class="radio"><input type="radio" name="mode" value="html" {% if mailing.mode != "pdf" %}checked{% endif %} data-mode-toggle> Текст на сайте + приложение</label>
+        <label class="radio"><input type="radio" name="mode" value="pdf" {% if mailing.mode == "pdf" %}checked{% endif %} data-mode-toggle> Только PDF-шаблон</label>
+        <p class="quiet">Загрузка PDF с {% raw %}{{полями}}{% endraw %} сама включает режим шаблона и сразу пересобирает письма.</p>
+      </fieldset>
+
+      <div data-mode-panel="html" {% if mailing.mode == "pdf" %}hidden{% endif %}>
         <label>Текст письма <span class="hint">поля {% raw %}{{school}}{% endraw %}, {% raw %}{{greeting}}{% endraw %}…</span>
           <textarea name="letter_html" rows="14">{{ mailing.letter_html }}</textarea>
         </label>
-        <div class="file-slot" data-file-slot>
-          <p class="file-slot-label">Приложение PDF <span class="hint">инфописьмо, задания — после текста письма</span></p>
-          {% if mailing.annex_name or has_annex_pdf %}
-          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.annex_name or "annex.pdf" }}</strong> — можно не выбирать заново.</p>
-          {% else %}
-          <p class="quiet">Пока не загружено.</p>
-          {% endif %}
-          <label class="file-slot-pick">
-            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.annex_name or has_annex_pdf) else "Выбрать файл…" }}</span>
-            <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
-          </label>
-          <p class="file-slot-chosen" data-file-chosen hidden></p>
-        </div>
       </div>
-
-      <div data-mode-panel="pdf" {% if mailing.mode != "pdf" %}hidden{% endif %}>
-        <div class="file-slot" data-file-slot>
-          <p class="file-slot-label">PDF-шаблон <span class="hint">файл с {% raw %}{{полями}}{% endraw %}</span></p>
-          {% if mailing.template_name or has_template_pdf %}
-          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.template_name or "template.pdf" }}</strong> — можно не выбирать заново.</p>
-          {% else %}
-          <p class="quiet">Пока не загружено.</p>
-          {% endif %}
-          <label class="file-slot-pick">
-            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.template_name or has_template_pdf) else "Выбрать файл…" }}</span>
-            <input type="file" name="template_pdf" accept="application/pdf,.pdf">
-          </label>
-          <p class="file-slot-chosen" data-file-chosen hidden></p>
-        </div>
-        <div class="file-slot" data-file-slot>
-          <p class="file-slot-label">Приложение PDF <span class="hint">инфописьмо и задания — если не внутри шаблона</span></p>
-          {% if mailing.annex_name or has_annex_pdf %}
-          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.annex_name or "annex.pdf" }}</strong></p>
-          {% else %}
-          <p class="quiet">Пока нет. Если загрузите общий шаблон (письмо+приложения), вырежем сами.</p>
-          {% endif %}
-          <label class="file-slot-pick">
-            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.annex_name or has_annex_pdf) else "Выбрать файл…" }}</span>
-            <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
-          </label>
-          <p class="file-slot-chosen" data-file-chosen hidden></p>
-        </div>
-      </div>
+      {# textarea must post even in pdf mode — keep a copy when panel hidden #}
+      {% if mailing.mode == "pdf" %}
+      <textarea name="letter_html" hidden>{{ mailing.letter_html }}</textarea>
+      {% endif %}
 
       <details class="help">
         <summary>Поля для подстановки</summary>

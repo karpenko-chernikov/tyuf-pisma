@@ -511,7 +511,7 @@ def sync_letter_chrome(html: str) -> str:
 def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
     """Подставляет {{field}} в PDF. Возвращает список полей, которых не нашли."""
     doc = pymupdf.open(src)
-    font = pymupdf.Font(fontfile=fontfile())
+    font_path = str(fontfile())
     found = set()
     try:
         for page in doc:
@@ -519,18 +519,38 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
             for key in sorted(data.keys(), key=len, reverse=True):
                 for needle in (f"{{{{{key}}}}}", f"{{{{ {key} }}}}"):
                     for rect in page.search_for(needle):
-                        jobs.append((pymupdf.Rect(rect), str(data.get(key) or "—")))
+                        # чуть расширим бокс — иначе длинное значение не влезает
+                        box = pymupdf.Rect(rect)
+                        box.x1 = min(page.rect.x1 - 36, max(box.x1, box.x0 + 220))
+                        box.y1 = max(box.y1, box.y0 + 14)
+                        value = str(data.get(key) or "").strip() or "—"
+                        # HTML-переносы из head_right в PDF не нужны
+                        value = value.replace("<br/>", "\n").replace("<br>", "\n")
+                        jobs.append((box, value))
                         found.add(key)
             if not jobs:
                 continue
             for rect, _ in jobs:
                 page.add_redact_annot(rect, fill=(1, 1, 1))
             page.apply_redactions(images=0)
+            # TextWriter + Font: insert_text(fontfile=...) на этом PDF
+            # рисует кириллицу точками; TextWriter — нормально.
+            font = pymupdf.Font(fontfile=font_path)
             tw = pymupdf.TextWriter(page.rect)
             for rect, value in jobs:
-                point = pymupdf.Point(rect.x0, rect.y1 - 1)
-                fontsize = 12 if rect.height < 1 else min(14, max(10, rect.height * 0.9))
-                tw.append(point, value, font=font, fontsize=fontsize)
+                lines = value.split("\n")
+                widest = max((font.text_length(line, fontsize=12) for line in lines), default=0.0)
+                size = 12.0
+                if widest > rect.width > 0:
+                    size = max(8.0, 12.0 * (rect.width / widest))
+                y = rect.y0 + size * 0.85
+                for i, line in enumerate(lines):
+                    tw.append(
+                        pymupdf.Point(rect.x0, y + i * (size + 2)),
+                        line,
+                        font=font,
+                        fontsize=size,
+                    )
             tw.write_text(page)
         dst.parent.mkdir(parents=True, exist_ok=True)
         doc.save(dst, garbage=4, deflate=True)
@@ -610,6 +630,23 @@ def html_to_pdf(html_body: str, dst: Path, data: dict | None) -> None:
         writer.end_page()
     writer.close()
     tmp.replace(dst)
+
+
+def pdf_bytes_has_placeholders(data: bytes) -> bool:
+    """PDF содержит {{поля}} — это шаблон письма, не просто приложение."""
+    if not data:
+        return False
+    try:
+        doc = pymupdf.open(stream=data, filetype="pdf")
+    except Exception:
+        return False
+    try:
+        for page in doc:
+            if "{{" in (page.get_text() or ""):
+                return True
+    finally:
+        doc.close()
+    return False
 
 
 def first_annex_page(pdf_path: Path) -> int | None:
