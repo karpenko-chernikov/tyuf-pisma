@@ -5,4 +5,6 @@ python scripts/seed_orgs_json.py \
   scripts/buryatia_tyuf.json \
   scripts/voronezh_mostyuf.json \
   || echo "seed_orgs_json skipped"
+python scripts/seed_karandash_schools.py \
+  || echo "seed_karandash_schools skipped"
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000

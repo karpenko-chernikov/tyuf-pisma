@@ -15,6 +15,7 @@ from app import db  # noqa: E402
 from app.mailings import _personal_greeting  # noqa: E402
 
 SOURCE_CANDIDATES = [
+    ROOT / "scripts" / "fixtures" / "школы-рядом-директора.xlsx",
     ROOT / "data" / "школы-рядом-директора.xlsx",
     Path("/Users/nikita/Projects/vip-school/meetings/школы-рядом-директора.xlsx"),
 ]
