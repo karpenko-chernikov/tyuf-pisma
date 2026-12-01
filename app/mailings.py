@@ -221,6 +221,8 @@ def clear_template(mailing_id: int) -> None:
     """Убрать PDF-шаблон, чтобы снова можно было собирать из HTML."""
     path = template_path(mailing_id)
     path.unlink(missing_ok=True)
+    meta = template_meta_path(mailing_id)
+    meta.unlink(missing_ok=True)
     with db.connect() as conn:
         conn.execute(
             "UPDATE mailings SET template_name = '', mode = 'html' WHERE id = ?",
@@ -228,23 +230,63 @@ def clear_template(mailing_id: int) -> None:
         )
 
 
+def template_meta_path(mailing_id: int) -> Path:
+    return _dir(mailing_id) / "template.sha256"
+
+
+def template_fingerprint(mailing_id: int) -> dict:
+    """Что реально лежит на диске как шаблон — для UI и проверки загрузки."""
+    path = template_path(mailing_id)
+    if not path.exists():
+        return {"exists": False, "size": 0, "sha256": "", "mtime": 0}
+    raw = path.read_bytes()
+    import hashlib
+
+    return {
+        "exists": True,
+        "size": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sha12": hashlib.sha256(raw).hexdigest()[:12],
+        "mtime": int(path.stat().st_mtime),
+    }
+
+
 def save_upload(mailing_id: int, kind: str, filename: str, data: bytes) -> dict:
     """Сохранить upload. PDF с {{полями}} всегда становится template + mode=pdf."""
+    import hashlib
     from app import pdf_letters
 
     folder = _dir(mailing_id)
+    folder.mkdir(parents=True, exist_ok=True)
     # Если в «приложение» положили шаблон с {{полями}} — это шаблон письма.
     if kind == "annex" and pdf_letters.pdf_bytes_has_placeholders(data):
         kind = "template"
     safe = "template.pdf" if kind == "template" else "annex.pdf"
     path = folder / safe
-    path.write_bytes(data)
-    info = {"kind": kind, "path": path, "mode": None, "annex_refreshed": False}
+    # Пишем через временный файл + replace — не оставляем полубитый/старый PDF.
+    tmp = folder / (safe + ".uploading")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    digest = hashlib.sha256(data).hexdigest()
+    if path.read_bytes() != data:
+        raise RuntimeError("Шаблон на диске не совпал с загруженным файлом")
+    info = {
+        "kind": kind,
+        "path": path,
+        "mode": None,
+        "annex_refreshed": False,
+        "size": len(data),
+        "sha256": digest,
+        "sha12": digest[:12],
+    }
     with db.connect() as conn:
         if kind == "template":
+            template_meta_path(mailing_id).write_text(digest + "\n", encoding="utf-8")
+            # имя файла + короткий хэш — на экране сразу видно, что файл новый
+            stored_name = f"{filename or safe} · {digest[:12]}"
             conn.execute(
                 "UPDATE mailings SET template_name = ?, mode = 'pdf' WHERE id = ?",
-                (filename or safe, mailing_id),
+                (stored_name, mailing_id),
             )
             info["mode"] = "pdf"
             annex = folder / "annex.pdf"
@@ -266,6 +308,11 @@ def save_upload(mailing_id: int, kind: str, filename: str, data: bytes) -> dict:
                     "UPDATE mailings SET annex_name = '' WHERE id = ?",
                     (mailing_id,),
                 )
+            # Старые письма с прошлым макетом — снести PDF, иначе в превью «старый».
+            letters_dir = folder / "letters"
+            if letters_dir.exists():
+                for old in letters_dir.glob("*.pdf"):
+                    old.unlink(missing_ok=True)
         else:
             conn.execute(
                 "UPDATE mailings SET annex_name = ? WHERE id = ?",

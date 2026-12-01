@@ -843,6 +843,7 @@ def mailing_detail(
     team: str = "",
     tag: str = "",
     flash: str = "",
+    tpl: str = "",
 ):
     user = current_user(request)
     if user is None:
@@ -905,6 +906,7 @@ def mailing_detail(
         center_href=href(db.KIND_CENTER),
         clear_q_href=href(drop_q=True),
         flash=flash,
+        tpl_sha=tpl,
         placeholders=pdf_letters.PLACEHOLDERS,
         placeholder_help=pdf_letters.PLACEHOLDER_HELP,
         status_label=mailings.STATUS_LABEL,
@@ -915,6 +917,7 @@ def mailing_detail(
         error_count=counts.get("error", 0) + counts.get("failed", 0),
         has_template_pdf=mailings.template_path(mailing_id).exists(),
         has_annex_pdf=mailings.annex_path(mailing_id).exists(),
+        template_fp=mailings.template_fingerprint(mailing_id),
         mail_accounts=outbound.list_accounts(),
     )
 
@@ -957,14 +960,20 @@ async def mailing_settings(request: Request, mailing_id: int):
             real_annex.append((name, raw))
 
     template_saved = False
+    template_info = None
+    remove_template = str(form.get("remove_template") or "") in {"1", "on", "true", "yes"}
     if promoted:
         name, raw = promoted[-1]
-        mailings.save_upload(mailing_id, "template", name, raw)
+        template_info = mailings.save_upload(mailing_id, "template", name, raw)
         mode = "pdf"
         template_saved = True
-    elif mode == "html" and mailings.template_path(mailing_id).exists():
-        # Явно выбрали «текст на сайте» — убрать старый PDF, иначе он снова победит.
+    elif remove_template and mailings.template_path(mailing_id).exists():
+        # Только явный чекбокс — иначе случайный radio «текст» сносит PDF.
         mailings.clear_template(mailing_id)
+        mode = "html"
+    elif mailings.template_path(mailing_id).exists():
+        # Пока файл на диске есть — режим только PDF, radio не перебивает.
+        mode = "pdf"
 
     letter_html = str(form.get("letter_html") or "")
     if mode != "pdf":
@@ -977,8 +986,10 @@ async def mailing_settings(request: Request, mailing_id: int):
         letter_html=letter_html,
     )
     uploads = []
-    if template_saved:
-        uploads.append("шаблон PDF")
+    if template_saved and template_info:
+        uploads.append(
+            f"шаблон PDF {template_info.get('size', 0)} б · {template_info.get('sha12') or ''}"
+        )
     for name, raw in real_annex:
         mailings.save_upload(mailing_id, "annex", name, raw)
         uploads.append("приложение PDF")
@@ -991,6 +1002,8 @@ async def mailing_settings(request: Request, mailing_id: int):
         bits.append(f"режим → {mode}")
     if letter_html != (before.get("letter_html") or ""):
         bits.append("текст письма")
+    if remove_template and not template_saved:
+        bits.append("PDF-шаблон удалён")
     bits.extend(uploads)
     if bits:
         db.log_activity(
@@ -1007,7 +1020,36 @@ async def mailing_settings(request: Request, mailing_id: int):
         flash = "saved-template"
     else:
         flash = "saved"
+    sha = (template_info or {}).get("sha12") or ""
+    if template_saved and sha:
+        return RedirectResponse(
+            f"/mailings/{mailing_id}?flash={flash}&tpl={sha}",
+            status_code=303,
+        )
     return RedirectResponse(f"/mailings/{mailing_id}?flash={flash}", status_code=303)
+
+
+@app.get("/mailings/{mailing_id}/template.pdf")
+def mailing_template_download(request: Request, mailing_id: int):
+    """Скачать именно тот PDF, из которого сейчас собираются письма."""
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    if mailings.get_mailing(mailing_id) is None:
+        return RedirectResponse("/mailings", status_code=303)
+    path = mailings.template_path(mailing_id)
+    if not path.exists():
+        return RedirectResponse(f"/mailings/{mailing_id}?flash=no-template", status_code=303)
+    mailing = mailings.get_mailing(mailing_id) or {}
+    name = (mailing.get("template_name") or "template.pdf").split(" · ")[0].strip() or "template.pdf"
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    return FileResponse(
+        path,
+        filename=name,
+        media_type="application/pdf",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post("/mailings/{mailing_id}/add")

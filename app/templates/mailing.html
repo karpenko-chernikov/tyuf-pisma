@@ -55,8 +55,9 @@
   </div>
 
   {% if flash == "saved" %}<p class="ok">Настройки сохранены.</p>{% endif %}
-  {% if flash == "saved-template" %}<p class="ok">Новый PDF-шаблон сохранён. Писем в рассылке пока нет — добавьте получателей.</p>{% endif %}
-  {% if flash == "saved-template-regen" %}<p class="ok">Новый PDF-шаблон сохранён и письма уже пересобраны из него (не из старого текста).</p>{% endif %}
+  {% if flash == "saved-template" %}<p class="ok">Новый PDF-шаблон записан на сервер{% if tpl_sha %} (хэш {{ tpl_sha }}){% endif %}. Писем пока нет — добавьте получателей.</p>{% endif %}
+  {% if flash == "saved-template-regen" %}<p class="ok">Новый PDF-шаблон записан{% if tpl_sha %} (хэш {{ tpl_sha }}){% endif %} и письма пересобраны только из него. Откройте PDF ещё раз — старый макет из кэша браузера мог остаться в вкладке.</p>{% endif %}
+  {% if flash == "no-template" %}<p class="err">На сервере нет PDF-шаблона.</p>{% endif %}
   {% if flash == "email-saved" %}<p class="ok">Настройки отправки сохранены.</p>{% endif %}
   {% if flash == "send-err" %}<p class="err">Не удалось начать отправку — выберите ящик в блоке «Отправка email» и сохраните.</p>{% endif %}
   {% if flash and flash.startswith("send-") and flash != "send-err" %}
@@ -131,26 +132,34 @@
       </label>
       {% if has_template_pdf %}
       <p class="ok letter-source">
-        Сейчас письмо собирается из PDF:
-        <strong>{{ mailing.template_name or "template.pdf" }}</strong>
-        (текст в поле ниже не используется, пока этот файл на сервере).
+        Сейчас письмо собирается <strong>только</strong> из PDF на сервере
+        (не из текста ниже).
+      </p>
+      <p class="file-slot-ok">
+        Файл: <strong>{{ mailing.template_name or "template.pdf" }}</strong>
+        {% if template_fp and template_fp.exists %}
+        · {{ template_fp.size }} б · хэш <code>{{ template_fp.sha12 }}</code>
+        {% endif %}
+        · <a href="/mailings/{{ mailing.id }}/template.pdf">скачать то, что на сервере</a>
+        — сверьте с макетом: если контакты другие, на сервере всё ещё старый файл.
       </p>
       {% else %}
-      <p class="quiet letter-source">Сейчас письмо собирается из текста на сайте.</p>
+      <p class="quiet letter-source">Сейчас письмо собирается из текста на сайте — PDF-шаблон не загружен.</p>
       {% endif %}
 
       <div class="file-slot" data-file-slot>
         <p class="file-slot-label">PDF-шаблон письма <span class="hint">главный файл с {% raw %}{{полями}}{% endraw %} — Карандаш, ТЮФ…</span></p>
-        {% if mailing.template_name or has_template_pdf %}
-        <p class="file-slot-ok">Сейчас на сервере: <strong>{{ mailing.template_name or "template.pdf" }}</strong></p>
-        {% else %}
-        <p class="quiet">Пока не загружен — используется текст ниже.</p>
-        {% endif %}
         <label class="file-slot-pick">
-          <span class="file-slot-btn">{{ "Заменить шаблон…" if (mailing.template_name or has_template_pdf) else "Загрузить шаблон…" }}</span>
+          <span class="file-slot-btn">{{ "Заменить шаблон…" if has_template_pdf else "Загрузить шаблон…" }}</span>
           <input type="file" name="template_pdf" accept="application/pdf,.pdf">
         </label>
         <p class="file-slot-chosen" data-file-chosen hidden></p>
+        {% if has_template_pdf %}
+        <label class="check-inline">
+          <input type="checkbox" name="remove_template" value="1">
+          Удалить PDF-шаблон с сервера (вернуться к тексту на сайте)
+        </label>
+        {% endif %}
       </div>
 
       <div class="file-slot" data-file-slot>
