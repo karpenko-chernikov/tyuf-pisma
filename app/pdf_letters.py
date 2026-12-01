@@ -105,11 +105,20 @@ BRAND_HEADER = f"""
   <table class="meta" width="100%">
     <tr>
       <td class="meta-left" width="58%" valign="top">
-        <b>E-mail:</b> {HEADER_EMAIL}
+        <table class="meta-pair" width="100%">
+          <tr>
+            <td class="meta-label" valign="baseline">Email:</td>
+            <td class="meta-value" valign="baseline">{HEADER_EMAIL}</td>
+          </tr>
+        </table>
       </td>
       <td class="meta-right" width="42%" valign="top">
-        <b>Тел.:</b> {HEADER_PHONE}<br/>
-        {HEADER_VK}
+        <table class="meta-pair" width="100%">
+          <tr>
+            <td class="meta-label" valign="baseline">Тел.:</td>
+            <td class="meta-value" valign="baseline">{HEADER_PHONE}<br/>{HEADER_VK}</td>
+          </tr>
+        </table>
       </td>
     </tr>
   </table>
@@ -311,18 +320,30 @@ body {
   color: #111;
 }
 .letter { padding: 0; }
-table.meta, table.head, table.signers, table.brand-top {
+table.meta, table.head, table.signers, table.brand-top, table.meta-pair {
   width: 100%;
   border-collapse: collapse;
   font-size: 13pt;
   line-height: 1.38;
 }
-table.meta td, table.head td, table.signers td, table.brand-top td {
+table.meta td, table.head td, table.signers td, table.brand-top td, table.meta-pair td {
   font-size: 13pt;
   line-height: 1.38;
   vertical-align: top;
   padding: 0;
 }
+table.meta-pair td {
+  font-size: 10.5pt;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+.meta-label {
+  font-weight: bold;
+  white-space: nowrap;
+  width: 1%;
+  padding-right: 8px;
+}
+.meta-value { font-weight: normal; padding-left: 2px; }
 .brand-logo { width: 110px; padding-right: 10px; text-align: left; }
 .brand-text { text-align: center; padding-left: 4px; }
 .brand-title {
@@ -346,6 +367,9 @@ table.meta td, table.head td, table.signers td, table.brand-top td {
 .rule-soft { margin: 6px 0 0; }
 .meta-left { text-align: left; padding-right: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
 .meta-right { text-align: right; padding-left: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
+.meta-right .meta-pair { margin-left: auto; width: auto; }
+.meta-right .meta-label { text-align: right; }
+.meta-right .meta-value { text-align: left; }
 b, strong { font-weight: bold; }
 table.head { margin: 16px 0 14px; }
 .head-left {
@@ -591,6 +615,59 @@ def html_to_pdf(html_body: str, dst: Path, data: dict | None) -> None:
     tmp.replace(dst)
 
 
+def first_annex_page(pdf_path: Path) -> int | None:
+    """Индекс первой страницы приложений в общем PDF (письмо + инфо + задания)."""
+    if not pdf_path or not pdf_path.exists():
+        return None
+    doc = pymupdf.open(pdf_path)
+    try:
+        texts = [(page.get_text() or "") for page in doc]
+        # 1) страница сразу после строки «Приложения: …» в письме
+        for idx, text in enumerate(texts):
+            if re.search(r"приложения\s*:", text, flags=re.I):
+                nxt = idx + 1
+                if nxt < len(texts):
+                    return nxt
+        # 2) явное начало инфописьма / заданий
+        for idx, text in enumerate(texts):
+            head = "\n".join(text.splitlines()[:10]).casefold()
+            if "задания российского" in head or "задания международного" in head:
+                return idx
+            if "первое информационное письмо" in head and "приложения:" not in text.casefold():
+                return idx
+        # 3) после последней страницы с {{полями}}
+        last_ph = max((i for i, t in enumerate(texts) if "{{" in t), default=None)
+        if last_ph is not None and last_ph + 1 < len(texts):
+            return last_ph + 1
+    finally:
+        doc.close()
+    return None
+
+
+def extract_annex_pages(src: Path, dst: Path, from_page: int | None = None) -> Path | None:
+    """Вырезать страницы приложений из общего шаблона (письмо+инфо+задания)."""
+    if not src or not src.exists():
+        return None
+    start = first_annex_page(src) if from_page is None else from_page
+    if start is None:
+        return None
+    doc = pymupdf.open(src)
+    try:
+        if start >= doc.page_count:
+            return None
+        out = pymupdf.open()
+        out.insert_pdf(doc, from_page=start)
+        if out.page_count == 0:
+            out.close()
+            return None
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        out.save(dst, garbage=4, deflate=True)
+        out.close()
+        return dst
+    finally:
+        doc.close()
+
+
 def append_pdf(base: Path, annex: Path | None, dst: Path, annex_from_page: int = 0) -> None:
     out = pymupdf.open()
     try:
@@ -668,6 +745,22 @@ def build_letter_pdf(
     dst.parent.mkdir(parents=True, exist_ok=True)
     # PDF-подстановка не умеет раздвигать абзац — для {{school}} в тексте всегда HTML
     html_body = (html_template or "").strip() or DEFAULT_LETTER_HTML
+    effective_annex = annex_pdf if annex_pdf and annex_pdf.exists() else None
+    # Многостраничный «шаблон.pdf» часто = письмо + инфо + задания.
+    # Если отдельного приложения нет — вырежем страницы без {{полей}}.
+    scraped_annex: Path | None = None
+    if (
+        effective_annex is None
+        and template_pdf
+        and template_pdf.exists()
+        and first_annex_page(template_pdf) is not None
+    ):
+        scraped_annex = dst.with_name(dst.stem + ".scraped-annex.pdf")
+        if extract_annex_pages(template_pdf, scraped_annex):
+            effective_annex = scraped_annex
+        else:
+            scraped_annex = None
+
     if mode == "pdf" and data is not None and "{{school}}" in html_body:
         mode = "html"
 
@@ -682,16 +775,19 @@ def build_letter_pdf(
             missing = _fill_pdf_placeholders(template_pdf, dst, data)
             return {"ok": True, "missing": missing, "path": dst, "error": ""}
 
-        if annex_pdf and annex_pdf.exists():
+        if effective_annex and effective_annex.exists():
             letter = dst.with_name(dst.stem + ".letter.pdf")
             html_to_pdf(html_body, letter, data)
-            append_pdf(letter, annex_pdf, dst, annex_from_page=0)
+            append_pdf(letter, effective_annex, dst, annex_from_page=0)
             letter.unlink(missing_ok=True)
         else:
             html_to_pdf(html_body, dst, data)
         return {"ok": True, "missing": [], "path": dst, "error": ""}
     except Exception as exc:
         return {"ok": False, "missing": [], "error": str(exc) or "Не удалось собрать PDF"}
+    finally:
+        if scraped_annex:
+            scraped_annex.unlink(missing_ok=True)
 
 
 # Обратная совместимость для импортов, ожидающих LETTER_CSS

@@ -150,7 +150,19 @@
           </label>
           <p class="file-slot-chosen" data-file-chosen hidden></p>
         </div>
-        <p class="quiet">В этом режиме нужен только один файл — шаблон. Приложение отдельно не загружается.</p>
+        <div class="file-slot" data-file-slot>
+          <p class="file-slot-label">Приложение PDF <span class="hint">инфописьмо и задания — если не внутри шаблона</span></p>
+          {% if mailing.annex_name or has_annex_pdf %}
+          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.annex_name or "annex.pdf" }}</strong></p>
+          {% else %}
+          <p class="quiet">Пока нет. Если загрузите общий шаблон (письмо+приложения), вырежем сами.</p>
+          {% endif %}
+          <label class="file-slot-pick">
+            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.annex_name or has_annex_pdf) else "Выбрать файл…" }}</span>
+            <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
+          </label>
+          <p class="file-slot-chosen" data-file-chosen hidden></p>
+        </div>
       </div>
 
       <details class="help">

@@ -181,6 +181,8 @@ def delete_mailing(mailing_id: int, user_name: str = "") -> bool:
 
 
 def save_upload(mailing_id: int, kind: str, filename: str, data: bytes):
+    from app import pdf_letters
+
     folder = _dir(mailing_id)
     safe = "template.pdf" if kind == "template" else "annex.pdf"
     path = folder / safe
@@ -193,6 +195,17 @@ def save_upload(mailing_id: int, kind: str, filename: str, data: bytes):
                 "UPDATE mailings SET template_name = ? WHERE id = ?",
                 (filename or safe, mailing_id),
             )
+            # Общий файл «письмо + инфо + задания» → сразу вырезать приложения,
+            # если отдельного annex ещё нет.
+            annex = folder / "annex.pdf"
+            if not annex.exists() or annex.stat().st_size == 0:
+                scraped = pdf_letters.extract_annex_pages(path, annex)
+                if scraped and scraped.exists():
+                    annex_label = "приложения из шаблона.pdf"
+                    conn.execute(
+                        "UPDATE mailings SET annex_name = ? WHERE id = ?",
+                        (annex_label, mailing_id),
+                    )
         else:
             conn.execute(
                 "UPDATE mailings SET annex_name = ? WHERE id = ?",
