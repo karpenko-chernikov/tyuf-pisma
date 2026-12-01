@@ -26,7 +26,9 @@
       <p class="quiet">
         {{ mailing.letter_date or "без даты" }} ·
         {{ letters|length }} писем ·
-        готово PDF: {{ ready_count }} ·
+        PDF готов: {{ ready_count }} ·
+        отправлено: {{ sent_count }} ·
+        ошибок: {{ error_count }} ·
         режим {{ "PDF-шаблон" if mailing.mode == "pdf" else "текст + приложения" }}
       </p>
     </div>
@@ -37,7 +39,7 @@
         </button>
       </form>
       <a class="solid-link ghost" href="/mailings/{{ mailing.id }}/zip">Скачать ZIP</a>
-      <form method="post" action="/mailings/{{ mailing.id }}/send" onsubmit="return confirm('Отправить письма с сайта тем, у кого есть почта и PDF (уже отправленные пропустим)?');">
+      <form method="post" action="/mailings/{{ mailing.id }}/send" onsubmit="return confirm('Отправить только письма со статусом «PDF готов» (у кого есть почта). Уже отправленные пропускаются.');">
         <button class="solid" type="submit"{% if not letters or not mail_accounts or not mailing.email_account_id %} disabled title="Нужны ящик в Кабинете и настройки отправки ниже"{% endif %}>
           Отправить с сайта
         </button>
@@ -52,7 +54,13 @@
   {% if flash == "email-saved" %}<p class="ok">Настройки отправки сохранены.</p>{% endif %}
   {% if flash == "send-err" %}<p class="err">Не удалось начать отправку — выберите ящик в блоке «Отправка email» и сохраните.</p>{% endif %}
   {% if flash and flash.startswith("send-") and flash != "send-err" %}
-  <p class="ok">Отправка: ушло {{ flash.split('-')[1] }}, ошибок {{ flash.split('-')[2] }}, пропуск {{ flash.split('-')[3] }}.</p>
+  {% set sp = flash.split('-') %}
+  <p class="ok">
+    Результат этой отправки: ушло {{ sp[1] }}, ошибок {{ sp[2] }}.
+    {% if sp|length >= 6 %}
+    Пропущено: уже отправлены {{ sp[3] }}, без почты {{ sp[4] }}, без PDF {{ sp[5] }}.
+    {% endif %}
+  </p>
   {% endif %}
   {% if flash and flash.startswith("added-") %}
   <p class="ok">
@@ -180,6 +188,12 @@
 
   <section class="panel open">
     <h2>Письма в рассылке</h2>
+    <p class="quiet status-legend">
+      <span class="chip status-new">нет PDF</span> ещё не собрали ·
+      <span class="chip status-ready">PDF готов</span> можно слать ·
+      <span class="chip status-sent">отправлено</span> уже ушло ·
+      <span class="chip status-error">ошибка</span> сбой сборки или SMTP
+    </p>
     {% if letters %}
     <div class="mail-sheet">
       <table class="mail-list">
@@ -198,7 +212,9 @@
             <td class="name"><a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}">{{ row.org_name }}</a></td>
             <td>{{ row.city or "—" }}</td>
             <td>{% if row.email %}{{ mail(row.email) }}{% else %}<span class="dash">нет почты</span>{% endif %}</td>
-            <td><span class="chip status-{{ row.status }}">{{ row.status_label }}</span></td>
+            <td>
+              <span class="chip status-{{ row.status }}" title="{{ status_hint.get(row.status, '') }}">{{ row.status_label }}</span>
+            </td>
             <td class="row-actions">
               <a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}">Открыть</a>
               {% if row.pdf_name %}<a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}/pdf" target="_blank" rel="noopener">PDF</a>{% endif %}

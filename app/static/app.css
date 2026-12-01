@@ -795,6 +795,15 @@ button.text.danger:hover { color: #8b1e1e; }
 .chip.status-sent { --chip: #cfe3f8; --chip-ink: #143864; }
 .chip.status-replied { --chip: #d4f0c4; --chip-ink: #245018; }
 .chip.status-error { --chip: #fde8ea; --chip-ink: #8d2c3c; }
+.status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.status-legend .chip { font-size: 12px; }
 .letter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);

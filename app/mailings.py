@@ -12,11 +12,19 @@ from app import pdf_letters
 MAILINGS_DIR = db.DATA / "mailings"
 
 STATUS_LABEL = {
-    "new": "новое",
-    "ready": "готово",
+    "new": "нет PDF",
+    "ready": "PDF готов",
     "sent": "отправлено",
     "replied": "есть ответ",
     "error": "ошибка",
+}
+
+STATUS_HINT = {
+    "new": "Письмо ещё не собрано — нажмите «Создать письма с подстановкой».",
+    "ready": "PDF собран, можно отправлять с сайта.",
+    "sent": "Уже ушло по почте (при повторной отправке такие письма пропускаются).",
+    "replied": "На письмо уже есть ответ.",
+    "error": "Сбой при сборке PDF или при отправке — смотрите историю письма.",
 }
 
 
@@ -576,11 +584,16 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
         )
         with db.connect() as conn:
             if result.get("ok"):
+                # Уже отправленные не откатываем в «PDF готов» — иначе путаница в таблице.
+                prev = row.get("status") or ""
+                next_status = prev if prev in {"sent", "replied"} else "ready"
                 conn.execute(
-                    "UPDATE mailing_letters SET status = 'ready', pdf_name = ?, email = ?, person_name = ?, error = '' WHERE id = ?",
-                    (pdf.name, data.get("email") or "", data.get("director") or "", row["id"]),
+                    "UPDATE mailing_letters SET status = ?, pdf_name = ?, email = ?, person_name = ?, error = '' WHERE id = ?",
+                    (next_status, pdf.name, data.get("email") or "", data.get("director") or "", row["id"]),
                 )
                 note = "PDF собран"
+                if prev in {"sent", "replied"}:
+                    note += " (статус отправки сохранён)"
                 if result.get("missing"):
                     note += "; не найдены поля: " + ", ".join(result["missing"])
                 _add_event(conn, row["id"], "generated", note, user_name)
