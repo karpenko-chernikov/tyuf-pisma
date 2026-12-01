@@ -81,6 +81,7 @@ PHONE_NIKITA = f"+7{NBSP}(923){NBSP}147-42-44"
 PHONE_ALEX = f"+7{NBSP}(913){NBSP}899-27-59"
 MAIL_NIKITA = "chernikov.nikita@gmail.com"
 
+HEADER_SITE = "https://rosypt.ru/"
 HEADER_EMAIL = "rypt.methodicalcommittee@gmail.com"
 HEADER_PHONE = f"+7{NBSP}(913){NBSP}899-27-59"
 HEADER_VK = "vk.com/open_rypt"
@@ -104,21 +105,13 @@ BRAND_HEADER = f"""
   <div class="rule"></div>
   <table class="meta" width="100%">
     <tr>
-      <td class="meta-left" width="58%" valign="top">
-        <table class="meta-pair" width="100%">
-          <tr>
-            <td class="meta-label" valign="baseline">Email:</td>
-            <td class="meta-value" valign="baseline">{HEADER_EMAIL}</td>
-          </tr>
-        </table>
+      <td class="meta-left" width="55%" valign="top">
+        <p class="meta-line-left"><b>Сайт:</b>{NBSP}{HEADER_SITE}</p>
+        <p class="meta-line-left"><b>Email:</b>{NBSP}{HEADER_EMAIL}</p>
       </td>
-      <td class="meta-right" width="42%" valign="top">
-        <table class="meta-pair" width="100%">
-          <tr>
-            <td class="meta-label" valign="baseline">Тел.:</td>
-            <td class="meta-value" valign="baseline">{HEADER_PHONE}<br/>{HEADER_VK}</td>
-          </tr>
-        </table>
+      <td class="meta-right" width="45%" valign="top">
+        <p class="meta-line-right"><b>Тел.:</b>{NBSP}{HEADER_PHONE}</p>
+        <p class="meta-line-right"><b>VK:</b>{NBSP}{HEADER_VK}</p>
       </td>
     </tr>
   </table>
@@ -367,9 +360,13 @@ table.meta-pair td {
 .rule-soft { margin: 6px 0 0; }
 .meta-left { text-align: left; padding-right: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
 .meta-right { text-align: right; padding-left: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
-.meta-right .meta-pair { margin-left: auto; width: auto; }
-.meta-right .meta-label { text-align: right; }
-.meta-right .meta-value { text-align: left; }
+.meta-line-left, .meta-line-right {
+  margin: 0;
+  font-size: 10.5pt;
+  line-height: 1.35;
+}
+.meta-line-left { text-align: left; }
+.meta-line-right { text-align: right; }
 b, strong { font-weight: bold; }
 table.head { margin: 16px 0 14px; }
 .head-left {
