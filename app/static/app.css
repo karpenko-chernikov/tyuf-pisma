@@ -835,6 +835,7 @@ button.text.danger:hover { color: #8b1e1e; }
 .chip.status-new { --chip: #e8efe6; --chip-ink: #3a4a42; }
 .chip.status-ready { --chip: #d8efe9; --chip-ink: #0b5347; }
 .chip.status-sent { --chip: #cfe3f8; --chip-ink: #143864; }
+.chip.status-failed { --chip: #fce8d5; --chip-ink: #8a3b00; }
 .chip.status-replied { --chip: #d4f0c4; --chip-ink: #245018; }
 .chip.status-error { --chip: #fde8ea; --chip-ink: #8d2c3c; }
 .status-legend {
@@ -846,6 +847,33 @@ button.text.danger:hover { color: #8b1e1e; }
   font-size: 13px;
 }
 .status-legend .chip { font-size: 12px; }
+.status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.status-err {
+  margin-top: 4px;
+  max-width: 280px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #8a3b00;
+  word-break: break-word;
+}
+.send-report {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef7f3;
+  border: 1px solid #cfe3da;
+}
+.send-report-warn {
+  background: #fff6ee;
+  border-color: #f0d2b0;
+}
+.send-report p { margin: 0 0 8px; }
+.send-report ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .letter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);

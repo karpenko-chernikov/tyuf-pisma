@@ -361,7 +361,7 @@ def send_letter(letter_id: int, user_name: str = "", *, account_id: int | None =
         detail = f"Ошибка отправки: {exc}"
         with db.connect() as conn:
             conn.execute(
-                "UPDATE mailing_letters SET status = 'error', error = ? WHERE id = ?",
+                "UPDATE mailing_letters SET status = 'failed', error = ? WHERE id = ?",
                 (detail, letter_id),
             )
             mailings._add_event(conn, letter_id, "error", detail, user_name)
@@ -383,42 +383,44 @@ def send_mailing(
     mailing_id: int,
     user_name: str = "",
     *,
-    only_ready: bool = True,
     skip_sent: bool = True,
 ) -> dict:
+    """Шлёт только «к отправке» и «не ушло». Уже отправленные не трогает."""
     mailing = mailings.get_mailing(mailing_id)
+    empty = {
+        "ok": 0,
+        "fail": 0,
+        "skip_sent": 0,
+        "skip_no_mail": 0,
+        "skip_no_pdf": 0,
+        "skip_other": 0,
+        "error": "",
+    }
     if not mailing:
-        return {
-            "ok": 0,
-            "fail": 0,
-            "skip": 0,
-            "skip_sent": 0,
-            "skip_no_mail": 0,
-            "skip_no_pdf": 0,
-            "error": "Рассылка не найдена",
-        }
+        return {**empty, "error": "Рассылка не найдена"}
     if not int(mailing.get("email_account_id") or 0):
-        return {
-            "ok": 0,
-            "fail": 0,
-            "skip": 0,
-            "skip_sent": 0,
-            "skip_no_mail": 0,
-            "skip_no_pdf": 0,
-            "error": "Сначала выберите ящик и сохраните настройки отправки",
-        }
+        return {**empty, "error": "Сначала выберите ящик и сохраните настройки отправки"}
     ok = fail = 0
-    skip_already = skip_no_mail = skip_no_pdf = 0
+    skip_already = skip_no_mail = skip_no_pdf = skip_other = 0
     errors: list[str] = []
+    need_attach = int(mailing.get("email_attach") or 0) == 1
     for row in mailings.letters_for(mailing_id):
-        if skip_sent and row.get("status") in {"sent", "replied"}:
+        status = row.get("status") or "new"
+        if skip_sent and status in mailings.DONE_STATUSES:
             skip_already += 1
             continue
-        if only_ready and not row.get("pdf_name") and int(mailing.get("email_attach") or 0) == 1:
+        if status == "error":
+            skip_other += 1
+            continue
+        if status == "new" or (need_attach and not row.get("pdf_name")):
             skip_no_pdf += 1
             continue
         if not (row.get("email") or "").strip():
             skip_no_mail += 1
+            continue
+        if status not in mailings.SENDABLE_STATUSES and status not in {"ready", "failed"}:
+            # на всякий случай чужие статусы не шлём молча
+            skip_other += 1
             continue
         result = send_letter(row["id"], user_name)
         if result.get("ok"):
@@ -427,13 +429,12 @@ def send_mailing(
             fail += 1
             if len(errors) < 5:
                 errors.append(f"{row.get('org_name')}: {result.get('error')}")
-    skip = skip_already + skip_no_mail + skip_no_pdf
     db.log_activity(
         by_user=user_name,
         kind="mailing_send",
         detail=(
-            f"«{mailing.get('title') or mailing_id}» · ушло {ok}, ошибок {fail}, "
-            f"пропуск {skip} (уже ушли {skip_already}, без почты {skip_no_mail}, без PDF {skip_no_pdf})"
+            f"«{mailing.get('title') or mailing_id}» · сейчас ушло {ok}, не ушло {fail}, "
+            f"уже были отправлены {skip_already}, без PDF {skip_no_pdf}, без почты {skip_no_mail}"
         ),
         href=f"/mailings/{mailing_id}",
         ref_id=mailing_id,
@@ -441,9 +442,9 @@ def send_mailing(
     return {
         "ok": ok,
         "fail": fail,
-        "skip": skip,
         "skip_sent": skip_already,
         "skip_no_mail": skip_no_mail,
         "skip_no_pdf": skip_no_pdf,
+        "skip_other": skip_other,
         "error": "; ".join(errors),
     }

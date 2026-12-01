@@ -879,9 +879,7 @@ def mailing_detail(
             {"key": "yes", "label": "Есть", "on": team == "yes"},
             {"key": "no", "label": "Нет", "on": team == "no"},
         ]
-    ready = sum(1 for row in letters if row.get("status") == "ready")
-    sent_count = sum(1 for row in letters if row.get("status") in {"sent", "replied"})
-    error_count = sum(1 for row in letters if row.get("status") == "error")
+    counts = mailings.status_counts(letters)
     if not (mailing.get("email_subject") or "").strip():
         mailing["email_subject"] = outbound.DEFAULT_EMAIL_SUBJECT
     if not (mailing.get("email_body") or "").strip():
@@ -911,9 +909,10 @@ def mailing_detail(
         placeholder_help=pdf_letters.PLACEHOLDER_HELP,
         status_label=mailings.STATUS_LABEL,
         status_hint=mailings.STATUS_HINT,
-        ready_count=ready,
-        sent_count=sent_count,
-        error_count=error_count,
+        status_counts=counts,
+        ready_count=counts.get("ready", 0),
+        sent_count=counts.get("done", 0),
+        error_count=counts.get("error", 0) + counts.get("failed", 0),
         has_template_pdf=mailings.template_path(mailing_id).exists(),
         has_annex_pdf=mailings.annex_path(mailing_id).exists(),
         mail_accounts=outbound.list_accounts(),
@@ -1061,7 +1060,8 @@ def mailing_send_all(request: Request, mailing_id: int):
     return RedirectResponse(
         f"/mailings/{mailing_id}?flash=send-"
         f"{result['ok']}-{result['fail']}-"
-        f"{result.get('skip_sent', 0)}-{result.get('skip_no_mail', 0)}-{result.get('skip_no_pdf', 0)}",
+        f"{result.get('skip_sent', 0)}-{result.get('skip_no_mail', 0)}-"
+        f"{result.get('skip_no_pdf', 0)}-{result.get('skip_other', 0)}",
         status_code=303,
     )
 

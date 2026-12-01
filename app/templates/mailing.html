@@ -26,10 +26,14 @@
       <p class="quiet">
         {{ mailing.letter_date or "без даты" }} ·
         {{ letters|length }} писем ·
-        PDF готов: {{ ready_count }} ·
-        отправлено: {{ sent_count }} ·
-        ошибок: {{ error_count }} ·
         режим {{ "PDF-шаблон" if mailing.mode == "pdf" else "текст + приложения" }}
+      </p>
+      <p class="status-strip" aria-label="Сводка по статусам">
+        <span class="chip status-ready">к отправке {{ status_counts.ready }}</span>
+        <span class="chip status-failed">не ушло {{ status_counts.failed }}</span>
+        <span class="chip status-sent">отправлено {{ status_counts.done }}</span>
+        <span class="chip status-new">нет PDF {{ status_counts.new }}</span>
+        <span class="chip status-error">ошибка PDF {{ status_counts.error }}</span>
       </p>
     </div>
     <div class="mail-actions">
@@ -39,7 +43,7 @@
         </button>
       </form>
       <a class="solid-link ghost" href="/mailings/{{ mailing.id }}/zip">Скачать ZIP</a>
-      <form method="post" action="/mailings/{{ mailing.id }}/send" onsubmit="return confirm('Отправить только письма со статусом «PDF готов» (у кого есть почта). Уже отправленные пропускаются.');">
+      <form method="post" action="/mailings/{{ mailing.id }}/send" onsubmit="return confirm('Отправить письма «к отправке» и «не ушло». Уже отправленные не трогаем.');">
         <button class="solid" type="submit"{% if not letters or not mail_accounts or not mailing.email_account_id %} disabled title="Нужны ящик в Кабинете и настройки отправки ниже"{% endif %}>
           Отправить с сайта
         </button>
@@ -56,12 +60,21 @@
   {% if flash == "send-err" %}<p class="err">Не удалось начать отправку — выберите ящик в блоке «Отправка email» и сохраните.</p>{% endif %}
   {% if flash and flash.startswith("send-") and flash != "send-err" %}
   {% set sp = flash.split('-') %}
-  <p class="ok">
-    Результат этой отправки: ушло {{ sp[1] }}, ошибок {{ sp[2] }}.
-    {% if sp|length >= 6 %}
-    Пропущено: уже отправлены {{ sp[3] }}, без почты {{ sp[4] }}, без PDF {{ sp[5] }}.
-    {% endif %}
-  </p>
+  <div class="send-report {% if sp[2] != '0' %}send-report-warn{% else %}ok{% endif %}">
+    <p><strong>Что сделала кнопка «Отправить» сейчас</strong></p>
+    <ul>
+      <li>Ушло в эту попытку: <strong>{{ sp[1] }}</strong> → статус «отправлено»</li>
+      <li>Не удалось отправить: <strong>{{ sp[2] }}</strong> → статус «не ушло» (можно нажать «Отправить» ещё раз)</li>
+      {% if sp|length >= 6 %}
+      <li>Уже были отправлены раньше — пропущены: <strong>{{ sp[3] }}</strong></li>
+      <li>Без почты — пропущены: <strong>{{ sp[4] }}</strong></li>
+      <li>Ещё нет PDF — пропущены: <strong>{{ sp[5] }}</strong></li>
+      {% if sp|length > 6 and sp[6] != '0' %}
+      <li>Ошибка PDF / прочее — пропущены: <strong>{{ sp[6] }}</strong></li>
+      {% endif %}
+      {% endif %}
+    </ul>
+  </div>
   {% endif %}
   {% if flash and flash.startswith("added-") %}
   <p class="ok">
@@ -193,10 +206,12 @@
   <section class="panel open">
     <h2>Письма в рассылке</h2>
     <p class="quiet status-legend">
-      <span class="chip status-new">нет PDF</span> ещё не собрали ·
-      <span class="chip status-ready">PDF готов</span> можно слать ·
-      <span class="chip status-sent">отправлено</span> уже ушло ·
-      <span class="chip status-error">ошибка</span> сбой сборки или SMTP
+      Цепочка:
+      <span class="chip status-new">нет PDF</span> →
+      <span class="chip status-ready">к отправке</span> →
+      <span class="chip status-sent">отправлено</span>.
+      Если SMTP сбой — <span class="chip status-failed">не ушло</span> (повторить отправку).
+      Если PDF не собрался — <span class="chip status-error">ошибка PDF</span>.
     </p>
     {% if letters %}
     <div class="mail-sheet">
@@ -217,7 +232,9 @@
             <td>{{ row.city or "—" }}</td>
             <td>{% if row.email %}{{ mail(row.email) }}{% else %}<span class="dash">нет почты</span>{% endif %}</td>
             <td>
-              <span class="chip status-{{ row.status }}" title="{{ status_hint.get(row.status, '') }}">{{ row.status_label }}</span>
+              <span class="chip status-{{ row.status }}" title="{{ row.status_hint or status_hint.get(row.status, '') }}">{{ row.status_label }}</span>
+              {% if row.status == 'failed' and row.error %}<div class="status-err">{{ row.error }}</div>{% endif %}
+              {% if row.status == 'error' and row.error %}<div class="status-err">{{ row.error }}</div>{% endif %}
             </td>
             <td class="row-actions">
               <a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}">Открыть</a>

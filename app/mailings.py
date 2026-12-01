@@ -11,21 +11,50 @@ from app import pdf_letters
 
 MAILINGS_DIR = db.DATA / "mailings"
 
+# Жизненный цикл письма в рассылке:
+#   нет PDF → к отправке → отправлено
+#                 ↘ не ушло (SMTP) — можно слать снова
+#          ↘ ошибка PDF
 STATUS_LABEL = {
     "new": "нет PDF",
-    "ready": "PDF готов",
+    "ready": "к отправке",
     "sent": "отправлено",
+    "failed": "не ушло",
     "replied": "есть ответ",
-    "error": "ошибка",
+    "error": "ошибка PDF",
 }
 
 STATUS_HINT = {
-    "new": "Письмо ещё не собрано — нажмите «Создать письма с подстановкой».",
-    "ready": "PDF собран, можно отправлять с сайта.",
-    "sent": "Уже ушло по почте (при повторной отправке такие письма пропускаются).",
+    "new": "PDF ещё не собран — нажмите «Создать письма с подстановкой».",
+    "ready": "PDF есть, письмо ждёт отправки с сайта.",
+    "sent": "Письмо уже ушло. Повторная «Отправить с сайта» его пропустит.",
+    "failed": "Отправка не удалась (SMTP). Можно нажать «Отправить с сайта» ещё раз.",
     "replied": "На письмо уже есть ответ.",
-    "error": "Сбой при сборке PDF или при отправке — смотрите историю письма.",
+    "error": "Не удалось собрать PDF — смотрите историю письма, затем соберите снова.",
 }
+
+# Что попадает под кнопку «Отправить с сайта»
+SENDABLE_STATUSES = frozenset({"ready", "failed"})
+# Уже закрыты — не трогаем
+DONE_STATUSES = frozenset({"sent", "replied"})
+
+
+def normalize_letter_status(item: dict, *, persist: bool = False) -> dict:
+    """Старые записи: error + текст SMTP → failed."""
+    status = item.get("status") or "new"
+    err = (item.get("error") or "").strip()
+    if status == "error" and err.lower().startswith("ошибка отправки"):
+        status = "failed"
+        if persist and item.get("id"):
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE mailing_letters SET status = 'failed' WHERE id = ? AND status = 'error'",
+                    (item["id"],),
+                )
+    item["status"] = status
+    item["status_label"] = STATUS_LABEL.get(status, status)
+    item["status_hint"] = STATUS_HINT.get(status, "")
+    return item
 
 
 def _now():
@@ -278,9 +307,7 @@ def letters_for(mailing_id: int):
         ).fetchall()
     out = []
     for row in rows:
-        item = dict(row)
-        item["status_label"] = STATUS_LABEL.get(item["status"], item["status"])
-        out.append(item)
+        out.append(normalize_letter_status(dict(row), persist=True))
     return out
 
 
@@ -289,9 +316,20 @@ def get_letter(letter_id: int):
         row = conn.execute("SELECT * FROM mailing_letters WHERE id = ?", (letter_id,)).fetchone()
     if not row:
         return None
-    item = dict(row)
-    item["status_label"] = STATUS_LABEL.get(item["status"], item["status"])
-    return item
+    return normalize_letter_status(dict(row), persist=True)
+
+
+def status_counts(letters: list[dict]) -> dict:
+    counts = {key: 0 for key in STATUS_LABEL}
+    for row in letters:
+        key = row.get("status") or "new"
+        if key not in counts:
+            counts[key] = 0
+        counts[key] += 1
+    counts["total"] = len(letters)
+    counts["queue"] = counts.get("ready", 0) + counts.get("failed", 0)
+    counts["done"] = counts.get("sent", 0) + counts.get("replied", 0)
+    return counts
 
 
 def events_for(letter_id: int):
@@ -630,7 +668,10 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
 def mark_sent(letter_id: int, user_name: str = "", detail: str = ""):
     letter = get_letter(letter_id)
     with db.connect() as conn:
-        conn.execute("UPDATE mailing_letters SET status = 'sent' WHERE id = ?", (letter_id,))
+        conn.execute(
+            "UPDATE mailing_letters SET status = 'sent', error = '' WHERE id = ?",
+            (letter_id,),
+        )
         _add_event(conn, letter_id, "sent", detail or "Отмечено как отправленное", user_name)
     if letter:
         db.log_activity(
