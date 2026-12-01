@@ -51,6 +51,7 @@
   </div>
 
   {% if flash == "saved" %}<p class="ok">Настройки сохранены.</p>{% endif %}
+  {% if flash == "saved-template" %}<p class="ok">Новый PDF-шаблон сохранён, режим «PDF-шаблон» включён. Нажмите «Создать письма с подстановкой» — письмо пойдёт из этого файла, не из старого текста.</p>{% endif %}
   {% if flash == "email-saved" %}<p class="ok">Настройки отправки сохранены.</p>{% endif %}
   {% if flash == "send-err" %}<p class="err">Не удалось начать отправку — выберите ящик в блоке «Отправка email» и сохраните.</p>{% endif %}
   {% if flash and flash.startswith("send-") and flash != "send-err" %}
@@ -118,10 +119,13 @@
         <legend>Как собирать письма</legend>
         <label class="radio"><input type="radio" name="mode" value="html" {% if mailing.mode != "pdf" %}checked{% endif %} data-mode-toggle> Текст на сайте + PDF-приложение</label>
       <label class="radio"><input type="radio" name="mode" value="pdf" {% if mailing.mode == "pdf" %}checked{% endif %} data-mode-toggle> Один PDF-шаблон с полями {% raw %}{{school}}{% endraw %}</label>
+      <p class="quiet mode-warn" data-mode-panel="html" {% if mailing.mode == "pdf" %}hidden{% endif %}>
+        Письмо берётся из текста ниже (не из PDF-файла). PDF здесь — только приложение после письма.
+      </p>
       <p class="quiet mode-warn" data-mode-panel="pdf" {% if mailing.mode != "pdf" %}hidden{% endif %}>
-        PDF-режим только для коротких полей в шапке (город, дата, почта).
-        Если {% raw %}{{school}}{% endraw %} или {% raw %}{{greeting}}{% endraw %} стоят внутри абзаца —
-        текст наедет. Тогда нужен режим «Текст на сайте».
+        Письмо целиком из загруженного PDF: подставляются только {% raw %}{{поля}}{% endraw %}.
+        Текст «на сайте» в этом режиме не используется. Загрузка нового шаблона сама включает этот режим.
+        Короткие поля в шапке ок; {% raw %}{{school}}{% endraw %} внутри абзаца может наехать — тогда режим «Текст на сайте».
       </p>
     </fieldset>
 

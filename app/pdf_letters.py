@@ -758,15 +758,14 @@ def build_letter_pdf(
         else:
             scraped_annex = None
 
-    if mode == "pdf" and data is not None and "{{school}}" in html_body:
-        mode = "html"
+    # PDF-режим: только загруженный PDF. Раньше из‑за {{school}} в старом HTML
+    # тихий откат на html подставлял прошлый макет поверх нового шаблона.
+    if mode == "pdf" and (not template_pdf or not template_pdf.exists()):
+        return {"ok": False, "missing": [], "error": "Нет PDF-шаблона — загрузите файл или переключите режим"}
 
     try:
         if mode == "pdf":
-            if not template_pdf or not template_pdf.exists():
-                return {"ok": False, "missing": [], "error": "Нет PDF-шаблона"}
             if data is None:
-                # шаблон как есть
                 dst.write_bytes(template_pdf.read_bytes())
                 return {"ok": True, "missing": [], "path": dst, "error": ""}
             missing = _fill_pdf_placeholders(template_pdf, dst, data)

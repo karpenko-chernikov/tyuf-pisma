@@ -933,8 +933,18 @@ async def mailing_settings(request: Request, mailing_id: int):
     title = str(form.get("title") or "").strip() or "Без названия"
     letter_date = str(form.get("letter_date") or "").strip()
     mode = mode if mode in {"html", "pdf"} else "html"
-    # всегда актуальная шапка/блок «кому», даже если в textarea старый HTML
-    letter_html = pdf_letters.sync_letter_chrome(str(form.get("letter_html") or ""))
+    template = form.get("template_pdf")
+    annex = form.get("annex_pdf")
+    template_bytes = b""
+    if template is not None and getattr(template, "filename", None):
+        template_bytes = await template.read()
+    # Загрузка PDF-шаблона всегда включает pdf-режим (иначе письмо снова
+    # соберётся из старого HTML в textarea).
+    if template_bytes:
+        mode = "pdf"
+    letter_html = str(form.get("letter_html") or "")
+    if mode != "pdf":
+        letter_html = pdf_letters.sync_letter_chrome(letter_html)
     mailings.update_mailing(
         mailing_id,
         title=title,
@@ -943,13 +953,9 @@ async def mailing_settings(request: Request, mailing_id: int):
         letter_html=letter_html,
     )
     uploads = []
-    template = form.get("template_pdf")
-    annex = form.get("annex_pdf")
-    if template is not None and getattr(template, "filename", None):
-        data = await template.read()
-        if data:
-            mailings.save_upload(mailing_id, "template", template.filename, data)
-            uploads.append("шаблон PDF")
+    if template_bytes:
+        mailings.save_upload(mailing_id, "template", template.filename, template_bytes)
+        uploads.append("шаблон PDF → режим PDF")
     if annex is not None and getattr(annex, "filename", None):
         data = await annex.read()
         if data:
@@ -962,7 +968,7 @@ async def mailing_settings(request: Request, mailing_id: int):
         bits.append(f"дата → {letter_date or '—'}")
     if mode != (before.get("mode") or ""):
         bits.append(f"режим → {mode}")
-    if (str(form.get("letter_html") or "") != (before.get("letter_html") or "")):
+    if letter_html != (before.get("letter_html") or ""):
         bits.append("текст письма")
     bits.extend(uploads)
     if bits:
@@ -972,7 +978,8 @@ async def mailing_settings(request: Request, mailing_id: int):
             detail=f"«{title}»: " + "; ".join(bits),
             href=f"/mailings/{mailing_id}",
         )
-    return RedirectResponse(f"/mailings/{mailing_id}?flash=saved", status_code=303)
+    flash = "saved-template" if template_bytes else "saved"
+    return RedirectResponse(f"/mailings/{mailing_id}?flash={flash}", status_code=303)
 
 
 @app.post("/mailings/{mailing_id}/add")
