@@ -19,6 +19,8 @@ TELEGRAM_WORKBOOK = Path(
 
 KIND_SCHOOL = "school"
 KIND_CENTER = "center"
+TAG_KARANDASH = "Для карандаша"
+EMPTY_TAG = "__none__"
 
 
 def load_env():
@@ -111,6 +113,12 @@ def init():
               ref_id INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_activity_log_id ON activity_log(id DESC);
+            CREATE TABLE IF NOT EXISTS org_tags (
+              org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+              tag TEXT NOT NULL,
+              PRIMARY KEY (org_id, tag)
+            );
+            CREATE INDEX IF NOT EXISTS idx_org_tags_tag ON org_tags(tag);
             """
         )
         _migrate_columns(conn)
@@ -388,15 +396,20 @@ def _graph(kind, *, include_deleted: bool = False):
         orgs = [dict(row) for row in conn.execute(sql, (kind,))]
         people = [dict(row) for row in conn.execute("SELECT * FROM people ORDER BY id")]
         teams = [dict(row) for row in conn.execute("SELECT * FROM teams ORDER BY id")]
+        tags = [dict(row) for row in conn.execute("SELECT org_id, tag FROM org_tags ORDER BY tag")]
     by_people = {}
     by_teams = {}
+    by_tags = {}
     for person in people:
         by_people.setdefault(person["org_id"], []).append(person)
     for team in teams:
         by_teams.setdefault(team["org_id"], []).append(team)
+    for item in tags:
+        by_tags.setdefault(item["org_id"], []).append(item["tag"])
     for org in orgs:
         org["people"] = by_people.get(org["id"], [])
         org["teams"] = by_teams.get(org["id"], [])
+        org["tags"] = by_tags.get(org["id"], [])
         org["is_deleted"] = bool(clean(org.get("deleted_at")))
     return orgs
 
@@ -412,11 +425,72 @@ def _blob(org):
         org.get("address", ""),
         org["note"],
     ]
+    parts.extend(org.get("tags") or [])
     for team in org["teams"]:
         parts.extend([team["name"], team["participation"]])
     for person in org["people"]:
         parts.extend([person["full_name"], person["role"], person["email"], person["phone"], person["greeting"]])
     return " ".join(part for part in parts if part)
+
+
+def all_tags() -> list[str]:
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT tag FROM org_tags
+            WHERE tag IS NOT NULL AND tag <> ''
+            ORDER BY tag COLLATE NOCASE
+            """
+        ).fetchall()
+    tags = [row["tag"] for row in rows]
+    if TAG_KARANDASH not in tags:
+        tags = [TAG_KARANDASH, *tags]
+    return tags
+
+
+def org_tags(org_id: int) -> list[str]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT tag FROM org_tags WHERE org_id = ? ORDER BY tag COLLATE NOCASE",
+            (org_id,),
+        ).fetchall()
+    return [row["tag"] for row in rows]
+
+
+def add_org_tag(org_id: int, tag: str, *, conn=None) -> bool:
+    tag = clean(tag)
+    if not tag:
+        return False
+
+    def _run(c):
+        before = {
+            row["tag"]
+            for row in c.execute("SELECT tag FROM org_tags WHERE org_id = ?", (org_id,))
+        }
+        if tag in before:
+            return False
+        c.execute("INSERT INTO org_tags (org_id, tag) VALUES (?, ?)", (org_id, tag))
+        return True
+
+    if conn is not None:
+        return _run(conn)
+    with connect() as c:
+        return _run(c)
+
+
+def set_org_tags(org_id: int, tags: list[str]) -> None:
+    wanted = []
+    seen = set()
+    for raw in tags or []:
+        tag = clean(raw)
+        if not tag or tag.casefold() in seen:
+            continue
+        seen.add(tag.casefold())
+        wanted.append(tag)
+    with connect() as conn:
+        conn.execute("DELETE FROM org_tags WHERE org_id = ?", (org_id,))
+        for tag in wanted:
+            conn.execute("INSERT INTO org_tags (org_id, tag) VALUES (?, ?)", (org_id, tag))
 
 
 def _norm(text):
@@ -1053,6 +1127,12 @@ def log_org_diff(org_id: int, by_user: str, before: dict, after: dict | None = N
         if line:
             lines.append(line)
 
+    before_tags = ", ".join(before.get("tags") or [])
+    after_tags = ", ".join(after.get("tags") or [])
+    tag_line = _change_line("Метки", before_tags, after_tags)
+    if tag_line:
+        lines.append(tag_line)
+
     kind = after.get("kind") or before.get("kind")
     if kind == KIND_SCHOOL:
         people_slots = [
@@ -1097,6 +1177,13 @@ def org_by_id(org_id: int):
             dict(t)
             for t in conn.execute(
                 "SELECT * FROM teams WHERE org_id = ? ORDER BY id", (org_id,)
+            )
+        ]
+        org["tags"] = [
+            row["tag"]
+            for row in conn.execute(
+                "SELECT tag FROM org_tags WHERE org_id = ? ORDER BY tag COLLATE NOCASE",
+                (org_id,),
             )
         ]
     org["is_deleted"] = bool(clean(org.get("deleted_at")))

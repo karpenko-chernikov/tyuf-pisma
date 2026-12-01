@@ -104,11 +104,53 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .count { margin: 0; color: var(--quiet); font-weight: 600; font-variant-numeric: tabular-nums; }
 .find {
   margin-left: auto;
-  flex: 1 1 320px;
+  flex: 1 1 360px;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 520px;
+  max-width: 640px;
+}
+.tag-filter { display: flex; align-items: center; flex: 0 0 auto; }
+.tag-filter .col-filter { min-width: 150px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip.tag-chip {
+  --chip: #e8f1ea;
+  --chip-ink: #2f5a3c;
+  font-size: 11px;
+  padding: 2px 8px;
+}
+.tag-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tag-fieldset legend {
+  margin: 0 0 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.tag-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.tag-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .find input {
   flex: 1 1 auto;

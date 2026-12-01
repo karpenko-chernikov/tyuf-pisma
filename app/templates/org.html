@@ -77,6 +77,17 @@
       <label>Заметка
         <textarea name="note" rows="3">{{ org.note or '' }}</textarea>
       </label>
+      <fieldset class="tag-fieldset">
+        <legend>Метки</legend>
+        <div class="tag-checks">
+          {% for item in available_tags %}
+          <label class="tag-check">
+            <input type="checkbox" name="tag" value="{{ item }}" {% if item in (org.tags or []) %}checked{% endif %}>
+            {{ item }}
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
 
       {% if org.kind == "school" %}
       <h2>Директор</h2>

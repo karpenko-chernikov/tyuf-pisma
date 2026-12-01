@@ -131,6 +131,7 @@ def book_dataset(
     q: str = "",
     place: str = "",
     team: str = "",
+    tag: str = "",
     *,
     exclude_ids: set | None = None,
     dedupe_centers: bool = False,
@@ -139,6 +140,10 @@ def book_dataset(
     kind = kind if kind in {db.KIND_SCHOOL, db.KIND_CENTER} else db.KIND_SCHOOL
     q = (q or "").strip()
     team = team if team in {"yes", "no"} and kind == db.KIND_SCHOOL else ""
+    tag = (tag or "").strip()
+    known_tags = set(db.all_tags())
+    if tag and tag != db.EMPTY_TAG and tag not in known_tags:
+        tag = ""
     rows = db.schools(q) if kind == db.KIND_SCHOOL else db.centers(q)
     if kind == db.KIND_CENTER and dedupe_centers:
         # centers() размножает строки по людям — для выбора орг оставляем одну на id
@@ -158,6 +163,10 @@ def book_dataset(
         rows = [row for row in rows if row.get("teams")]
     elif team == "no":
         rows = [row for row in rows if not row.get("teams")]
+    if tag == db.EMPTY_TAG:
+        rows = [row for row in rows if not row.get("tags")]
+    elif tag:
+        rows = [row for row in rows if tag in (row.get("tags") or [])]
     known = {row.get("region") or "" for row in rows}
     if place != EMPTY_PLACE and place not in known:
         place = ""
@@ -177,19 +186,23 @@ def book_dataset(
         "q": q,
         "place": place,
         "team": team,
+        "tag": tag,
         "rows": rows,
         "counts": counts,
         "count_label": label,
+        "known_tags": sorted(known_tags, key=lambda name: name.casefold()),
     }
 
 
-def book_href_builder(kind, q, place, team, *, base="/"):
+def book_href_builder(kind, q, place, team, tag="", *, base="/"):
     def href(
         next_kind=None,
         next_place=None,
         drop_place=False,
         next_team=None,
         drop_team=False,
+        next_tag=None,
+        drop_tag=False,
         next_q=None,
         drop_q=False,
     ):
@@ -207,9 +220,21 @@ def book_href_builder(kind, q, place, team, *, base="/"):
             chosen_team = team if next_team is None else next_team
             if chosen_team:
                 params["team"] = chosen_team
+        if not drop_tag:
+            chosen_tag = tag if next_tag is None else next_tag
+            if chosen_tag:
+                params["tag"] = chosen_tag
         return base + ("&" if "?" in base else "?") + urlencode(params)
 
     return href
+
+
+def tag_filter_items(tag: str, known_tags: list[str]) -> list[dict]:
+    items = [{"key": "", "label": "Все", "on": tag == ""}]
+    for name in known_tags:
+        items.append({"key": name, "label": name, "on": tag == name})
+    items.append({"key": db.EMPTY_TAG, "label": "Без метки", "on": tag == db.EMPTY_TAG})
+    return items
 
 
 @app.get("/")
@@ -219,16 +244,18 @@ def book(
     q: str = "",
     place: str = "",
     team: str = "",
+    tag: str = "",
     flash: str = "",
 ):
     if current_user(request) is None:
         return RedirectResponse("/login", status_code=303)
-    data = book_dataset(kind, q, place, team)
+    data = book_dataset(kind, q, place, team, tag)
     kind = data["kind"]
     q = data["q"]
     place = data["place"]
     team = data["team"]
-    href = book_href_builder(kind, q, place, team, base="/")
+    tag = data["tag"]
+    href = book_href_builder(kind, q, place, team, tag, base="/")
     legend = []
     for region in sorted(data["counts"], key=lambda name: (name == "", name.casefold())):
         key = EMPTY_PLACE if region == "" else region
@@ -256,9 +283,11 @@ def book(
         q=q,
         place=place,
         team=team,
+        tag=tag,
         rows=data["rows"],
         legend=legend,
         team_filters=team_filters,
+        tag_filters=tag_filter_items(tag, data["known_tags"]),
         count_label=data["count_label"],
         school_href=href(db.KIND_SCHOOL),
         center_href=href(db.KIND_CENTER),
@@ -277,6 +306,7 @@ def org_card(request: Request, org_id: int, flash: str = ""):
         return RedirectResponse("/", status_code=303)
     history = mailings.history_for_org(org_id)
     edits = db.org_edits(org_id)
+    available_tags = db.all_tags()
     title = org.get("name") or ("Школа" if org["kind"] == db.KIND_SCHOOL else "Центр")
     return page(
         request,
@@ -289,6 +319,7 @@ def org_card(request: Request, org_id: int, flash: str = ""):
         status_label=mailings.STATUS_LABEL,
         nav="school" if org["kind"] == db.KIND_SCHOOL else "center",
         regions=db.all_regions(),
+        available_tags=available_tags,
     )
 
 
@@ -317,6 +348,7 @@ async def org_save(request: Request, org_id: int):
             "coverage": form.get("coverage"),
         },
     )
+    db.set_org_tags(org_id, form.getlist("tag"))
     if org["kind"] == db.KIND_SCHOOL:
         db.upsert_person(
             org_id,
@@ -809,6 +841,7 @@ def mailing_detail(
     kind: str = "school",
     place: str = "",
     team: str = "",
+    tag: str = "",
     flash: str = "",
 ):
     user = current_user(request)
@@ -819,13 +852,14 @@ def mailing_detail(
         return RedirectResponse("/mailings", status_code=303)
     letters = mailings.letters_for(mailing_id)
     taken = {row["org_id"] for row in letters}
-    data = book_dataset(kind, q, place, team, exclude_ids=taken, dedupe_centers=True)
+    data = book_dataset(kind, q, place, team, tag, exclude_ids=taken, dedupe_centers=True)
     kind = data["kind"]
     q = data["q"]
     place = data["place"]
     team = data["team"]
+    tag = data["tag"]
     base = f"/mailings/{mailing_id}"
-    href = book_href_builder(kind, q, place, team, base=base)
+    href = book_href_builder(kind, q, place, team, tag, base=base)
     legend = []
     for region in sorted(data["counts"], key=lambda name: (name == "", name.casefold())):
         key = EMPTY_PLACE if region == "" else region
@@ -864,8 +898,10 @@ def mailing_detail(
         q=q,
         place=place,
         team=team,
+        tag=tag,
         legend=legend,
         team_filters=team_filters,
+        tag_filters=tag_filter_items(tag, data["known_tags"]),
         count_label=data["count_label"],
         school_href=href(db.KIND_SCHOOL),
         center_href=href(db.KIND_CENTER),

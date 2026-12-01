@@ -244,6 +244,14 @@
       <input type="hidden" name="kind" value="{{ kind }}">
       {% if place %}<input type="hidden" name="place" value="{{ place }}">{% endif %}
       <input name="q" id="q" value="{{ q }}" placeholder="Школа, город, команда или фамилия…" aria-label="Найти" autocomplete="off" spellcheck="false">
+      <label class="tag-filter">
+        <span class="sr-only">Метка</span>
+        <select class="col-filter" name="tag" aria-label="Фильтр по метке" onchange="this.form.requestSubmit()">
+          {% for item in tag_filters %}
+          <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
       <button class="find-go" type="submit">Найти</button>
       {% if q %}<a class="find-clear" href="{{ clear_q_href }}" aria-label="Сбросить поиск">Сбросить</a>{% endif %}
       <span class="count">{{ count_label }}</span>
@@ -287,6 +295,13 @@
               <td class="check"><input class="pick-one" type="checkbox" name="org_id" value="{{ row.id }}"></td>
               <td class="name">
                 {{ row.name or (row.teams[0].name if row.teams else "—") }}
+                {% if row.tags %}
+                <div class="tag-row">
+                  {% for item in row.tags %}
+                  <span class="chip tag-chip">{{ item }}</span>
+                  {% endfor %}
+                </div>
+                {% endif %}
                 {% if row.address %}<span class="addr">{{ row.address }}</span>{% endif %}
               </td>
               <td>{{ row.city or "—" }}</td>
