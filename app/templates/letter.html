@@ -39,11 +39,12 @@
       <iframe
         class="pdf-frame"
         title="Письмо PDF"
-        src="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf#view=FitH"
+        src="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}#view=FitH"
       ></iframe>
       <p class="quiet preview-fallback">
-        Если превью пустое —
-        <a href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf" target="_blank" rel="noopener">откройте PDF в новой вкладке</a>.
+        Если превью пустое или старое —
+        <a href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}" target="_blank" rel="noopener">откройте PDF в новой вкладке</a>
+        (жёсткое обновление: Cmd+Shift+R).
       </p>
       {% else %}
       <p class="err">

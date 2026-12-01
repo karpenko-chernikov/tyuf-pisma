@@ -605,6 +605,49 @@ button.text.danger:hover { color: #8b1e1e; }
 .team-edit { display: grid; gap: 10px; }
 .school-cols { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .school-cols code { font-size: 13px; }
+.file-slot {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7faf8;
+}
+.file-slot-label { margin: 0; font-weight: 700; color: var(--quiet); font-size: 14px; }
+.file-slot-ok { margin: 0; color: var(--ok); font-weight: 600; }
+.file-slot-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  width: fit-content;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+.file-slot-pick:hover { border-color: var(--brand); }
+/* прячем системную подпись «Файл не выбран» */
+.file-slot-pick input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.file-slot-chosen {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.file-slot-chosen[hidden] { display: none !important; }
 .crumb { margin: 0 0 10px; color: var(--quiet); font-size: 14px; }
 .crumb a { color: var(--quiet); font-weight: 600; }
 .crumb a:hover { color: var(--brand); }

@@ -121,15 +121,35 @@
         <label>Текст письма <span class="hint">поля {% raw %}{{school}}{% endraw %}, {% raw %}{{greeting}}{% endraw %}…</span>
           <textarea name="letter_html" rows="14">{{ mailing.letter_html }}</textarea>
         </label>
-        <label>Приложение PDF <span class="hint">инфописьмо, задания — приклеится после письма{% if mailing.annex_name %}; сейчас: {{ mailing.annex_name }}{% elif has_annex_pdf %}; файл загружен{% endif %}</span>
-          <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
-        </label>
+        <div class="file-slot" data-file-slot>
+          <p class="file-slot-label">Приложение PDF <span class="hint">инфописьмо, задания — после текста письма</span></p>
+          {% if mailing.annex_name or has_annex_pdf %}
+          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.annex_name or "annex.pdf" }}</strong> — можно не выбирать заново.</p>
+          {% else %}
+          <p class="quiet">Пока не загружено.</p>
+          {% endif %}
+          <label class="file-slot-pick">
+            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.annex_name or has_annex_pdf) else "Выбрать файл…" }}</span>
+            <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
+          </label>
+          <p class="file-slot-chosen" data-file-chosen hidden></p>
+        </div>
       </div>
 
       <div data-mode-panel="pdf" {% if mailing.mode != "pdf" %}hidden{% endif %}>
-        <label>PDF-шаблон <span class="hint">файл с {% raw %}{{полями}}{% endraw %}{% if mailing.template_name %}; сейчас: {{ mailing.template_name }}{% elif has_template_pdf %}; файл загружен{% endif %}</span>
-          <input type="file" name="template_pdf" accept="application/pdf,.pdf">
-        </label>
+        <div class="file-slot" data-file-slot>
+          <p class="file-slot-label">PDF-шаблон <span class="hint">файл с {% raw %}{{полями}}{% endraw %}</span></p>
+          {% if mailing.template_name or has_template_pdf %}
+          <p class="file-slot-ok">Уже на сервере: <strong>{{ mailing.template_name or "template.pdf" }}</strong> — можно не выбирать заново.</p>
+          {% else %}
+          <p class="quiet">Пока не загружено.</p>
+          {% endif %}
+          <label class="file-slot-pick">
+            <span class="file-slot-btn">{{ "Заменить файл…" if (mailing.template_name or has_template_pdf) else "Выбрать файл…" }}</span>
+            <input type="file" name="template_pdf" accept="application/pdf,.pdf">
+          </label>
+          <p class="file-slot-chosen" data-file-chosen hidden></p>
+        </div>
         <p class="quiet">В этом режиме нужен только один файл — шаблон. Приложение отдельно не загружается.</p>
       </div>
 
@@ -316,6 +336,22 @@
   };
   form.querySelectorAll("[data-mode-toggle]").forEach((el) => el.addEventListener("change", sync));
   sync();
+
+  form.querySelectorAll("[data-file-slot]").forEach((slot) => {
+    const input = slot.querySelector('input[type="file"]');
+    const chosen = slot.querySelector("[data-file-chosen]");
+    if (!input || !chosen) return;
+    input.addEventListener("change", () => {
+      const name = input.files && input.files[0] ? input.files[0].name : "";
+      if (name) {
+        chosen.textContent = "Выбрано для загрузки: " + name;
+        chosen.hidden = false;
+      } else {
+        chosen.textContent = "";
+        chosen.hidden = true;
+      }
+    });
+  });
 })();
 </script>
 {% endblock %}

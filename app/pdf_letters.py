@@ -81,27 +81,38 @@ PHONE_NIKITA = f"+7{NBSP}(923){NBSP}147-42-44"
 PHONE_ALEX = f"+7{NBSP}(913){NBSP}899-27-59"
 MAIL_NIKITA = "chernikov.nikita@gmail.com"
 
+HEADER_EMAIL = "rypt.methodicalcommittee@gmail.com"
+HEADER_PHONE = f"+7{NBSP}(913){NBSP}899-27-59"
+HEADER_VK = "vk.com/open_rypt"
+
 BRAND_HEADER = f"""
 <header class="brand">
-  <p class="brand-title">Открытый Всероссийский Турнир Юных Физиков</p>
-  <div class="rule"></div>
-  <p class="brand-logos"><img src="emblem-institutes.png" width="455" height="63" /></p>
-  <table class="meta" width="100%">
+  <table class="brand-top" width="100%">
     <tr>
-      <td class="meta-left" width="38%" valign="top">
-        rosypt.ru<br/>
-        t.me/open_RYPT<br/>
-        vk.com/open_rypt
+      <td class="brand-logo" width="120" valign="middle">
+        <img src="emblem-knights.png" width="100" height="80" />
       </td>
-      <td class="meta-right" width="62%" valign="top">
-        {CONTACT_NIKITA}<br/>
-        {PHONE_NIKITA}, {MAIL_NIKITA}<br/>
-        {CONTACT_ALEX}<br/>
-        {PHONE_ALEX}
+      <td class="brand-text" valign="middle">
+        <p class="brand-title">Открытый Всероссийский Турнир Юных Физиков</p>
+        <p class="brand-org">Московский государственный университет им.&nbsp;Ломоносова (МГУ)</p>
+        <p class="brand-org">Новосибирский государственный университет (НГУ)</p>
+        <p class="brand-org">ИАТЭ НИЯУ МИФИ</p>
+        <p class="brand-org">Фонд «Турниры юных»</p>
       </td>
     </tr>
   </table>
-  <div class="rule rule-soft"></div>
+  <div class="rule"></div>
+  <table class="meta" width="100%">
+    <tr>
+      <td class="meta-left" width="58%" valign="top">
+        <b>E-mail:</b> {HEADER_EMAIL}
+      </td>
+      <td class="meta-right" width="42%" valign="top">
+        <b>Тел.:</b> {HEADER_PHONE}<br/>
+        {HEADER_VK}
+      </td>
+    </tr>
+  </table>
 </header>
 """.strip()
 
@@ -116,10 +127,7 @@ DEFAULT_LETTER_HTML = f"""
         {{{{date}}}}
       </td>
       <td class="head-right" valign="top">
-        {{{{addressee}}}}<br/>
-        {{{{role_line}}}}<br/>
-        {{{{address}}}}<br/>
-        {{{{email}}}}
+        {{{{head_right}}}}
       </td>
     </tr>
   </table>
@@ -269,6 +277,13 @@ EMBLEM_INSTITUTES = (
     if (ASSETS / "emblems" / "institutes_row.png").exists()
     else (EMBLEM_DIR / "institutes_row.png")
 )
+EMBLEM_KNIGHTS = (
+    (ASSETS / "emblems" / "knights_header.png")
+    if (ASSETS / "emblems" / "knights_header.png").exists()
+    else (EMBLEM_DIR / "knights_header.png")
+)
+if not EMBLEM_KNIGHTS.exists():
+    EMBLEM_KNIGHTS = EMBLEM_DIR / "logo_rypt_color.png"
 
 
 def letter_archive() -> pymupdf.Archive:
@@ -280,6 +295,8 @@ def letter_archive() -> pymupdf.Archive:
     arch.add(bold, "letter-bold.ttf")
     if EMBLEM_INSTITUTES.exists():
         arch.add(str(EMBLEM_INSTITUTES), "emblem-institutes.png")
+    if EMBLEM_KNIGHTS.exists():
+        arch.add(str(EMBLEM_KNIGHTS), "emblem-knights.png")
     return arch
 
 
@@ -294,32 +311,41 @@ body {
   color: #111;
 }
 .letter { padding: 0; }
-table.meta, table.head, table.signers {
+table.meta, table.head, table.signers, table.brand-top {
   width: 100%;
   border-collapse: collapse;
   font-size: 13pt;
   line-height: 1.38;
 }
-table.meta td, table.head td, table.signers td {
+table.meta td, table.head td, table.signers td, table.brand-top td {
   font-size: 13pt;
   line-height: 1.38;
   vertical-align: top;
   padding: 0;
 }
+.brand-logo { width: 110px; padding-right: 10px; text-align: left; }
+.brand-text { text-align: center; padding-left: 4px; }
 .brand-title {
-  font-size: 14pt;
+  font-size: 13.5pt;
   font-weight: bold;
   text-align: center;
-  margin: 0 0 2px;
+  margin: 0 0 4px;
+  line-height: 1.25;
+}
+.brand-org {
+  font-size: 10pt;
+  text-align: center;
+  margin: 0 0 1px;
+  line-height: 1.25;
 }
 .brand-logos { text-align: center; margin: 5px 0 6px; }
 .rule {
   border-top: 1.15px solid #222;
-  margin: 3px 0 5px;
+  margin: 8px 0 6px;
 }
 .rule-soft { margin: 6px 0 0; }
-.meta-left { text-align: left; padding-right: 12px; padding-top: 2px; line-height: 1.35; font-size: 11pt; }
-.meta-right { text-align: right; padding-left: 12px; padding-top: 2px; line-height: 1.35; font-size: 11pt; }
+.meta-left { text-align: left; padding-right: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
+.meta-right { text-align: right; padding-left: 12px; padding-top: 2px; line-height: 1.35; font-size: 10.5pt; }
 b, strong { font-weight: bold; }
 table.head { margin: 16px 0 14px; }
 .head-left {
@@ -411,13 +437,54 @@ def render_text(template: str, data: dict | None) -> str:
         raw = str(data.get(key, "") or "")
         if key == "date":
             return format_letter_date(raw)
-        if key in {"school", "address", "role_line"}:
+        if key in {"school", "address", "role_line", "head_right"}:
             return raw
         if key in {"greeting", "addressee", "director", "city", "phone"}:
             return typography_fill(raw)
         return raw
 
     return re.sub(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}", repl, template or "")
+
+
+def sync_letter_chrome(html: str) -> str:
+    """Подтянуть актуальную шапку и блок «кому» в сохранённый HTML рассылки."""
+    text = html or ""
+    if not text.strip():
+        return DEFAULT_LETTER_HTML
+    stale = (
+        "emblem-institutes" in text
+        or "brand-logos" in text
+        or (
+            "Карпенко-Черников" in text[:2500]
+            and "emblem-knights" not in text
+        )
+    )
+    # старая/новая шапка brand → текущая
+    if re.search(r'<header\s+class="brand"\s*>', text, flags=re.I):
+        text = re.sub(
+            r'<header\s+class="brand"\s*>.*?</header>',
+            BRAND_HEADER,
+            text,
+            count=1,
+            flags=re.I | re.S,
+        )
+    elif stale:
+        # нет нормального header — вернуть актуальный шаблон целиком
+        return DEFAULT_LETTER_HTML
+    # четыре строки адресата → один блок без пустых строк
+    old_head = re.compile(
+        r"\{\{\s*addressee\s*\}\}\s*<br\s*/?>\s*"
+        r"\{\{\s*role_line\s*\}\}\s*<br\s*/?>\s*"
+        r"\{\{\s*address\s*\}\}\s*<br\s*/?>\s*"
+        r"\{\{\s*email\s*\}\}",
+        flags=re.I,
+    )
+    text = old_head.sub("{{head_right}}", text)
+    if "{{head_right}}" not in text and "{{addressee}}" in text:
+        # на всякий случай: если разметка чуть другая
+        text = text.replace("{{addressee}}<br/>\n        {{role_line}}<br/>\n        {{address}}<br/>\n        {{email}}", "{{head_right}}")
+        text = text.replace("{{addressee}}<br/>{{role_line}}<br/>{{address}}<br/>{{email}}", "{{head_right}}")
+    return text
 
 
 def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:

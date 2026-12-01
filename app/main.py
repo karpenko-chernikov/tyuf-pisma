@@ -892,12 +892,14 @@ async def mailing_settings(request: Request, mailing_id: int):
     title = str(form.get("title") or "").strip() or "Без названия"
     letter_date = str(form.get("letter_date") or "").strip()
     mode = mode if mode in {"html", "pdf"} else "html"
+    # всегда актуальная шапка/блок «кому», даже если в textarea старый HTML
+    letter_html = pdf_letters.sync_letter_chrome(str(form.get("letter_html") or ""))
     mailings.update_mailing(
         mailing_id,
         title=title,
         letter_date=letter_date,
         mode=mode,
-        letter_html=str(form.get("letter_html") or ""),
+        letter_html=letter_html,
     )
     uploads = []
     template = form.get("template_pdf")
@@ -1056,6 +1058,7 @@ def mailing_letter(request: Request, mailing_id: int, letter_id: int, flash: str
     aid = int(mailing.get("email_account_id") or 0)
     if aid:
         account = outbound.get_account(aid)
+    pdf_version = int(pdf.stat().st_mtime) if pdf.exists() else 0
     return page(
         request,
         "letter.html",
@@ -1065,6 +1068,7 @@ def mailing_letter(request: Request, mailing_id: int, letter_id: int, flash: str
         letter=letter,
         events=events,
         has_pdf=pdf.exists(),
+        pdf_version=pdf_version,
         draft=draft,
         mail_account=account,
         mail_accounts=outbound.list_accounts(),
@@ -1121,12 +1125,16 @@ def mailing_letter_pdf(request: Request, mailing_id: int, letter_id: int):
     if not path.exists():
         return RedirectResponse(f"/mailings/{mailing_id}/letters/{letter_id}", status_code=303)
     # inline — иначе браузер скачивает файл и iframe «Просмотр» остаётся пустым
-    return FileResponse(
+    # Cache-Control: без кэша, иначе после пересборки в iframe виден старый PDF
+    resp = FileResponse(
         path,
         media_type="application/pdf",
         filename=path.name,
         content_disposition_type="inline",
     )
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
 
 @app.post("/mailings/{mailing_id}/letters/{letter_id}/sent")

@@ -357,6 +357,53 @@ def _is_female_name(full_name: str, stored_greeting: str = "") -> bool:
     return False
 
 
+def _dative_surname(surname: str, female: bool) -> str:
+    """Дательный падеж русской фамилии (типовые школьные ФИО)."""
+    if not surname:
+        return ""
+    s = surname.strip()
+    low = s.casefold().replace("ё", "е")
+    # неизменяемые / иностранные
+    if low.endswith(("ко", "енко", "дзе", "швили", "ия", "юк", "ук", "ян", "янц")):
+        return s
+    if female:
+        if low.endswith(("ова", "ева", "ина", "ына")):
+            return s[:-1] + "ой"  # Машкова → Машковой
+        if low.endswith("ая"):
+            return s[:-2] + "ой"  # Донская → Донской
+        if low.endswith("яя"):
+            return s[:-2] + "ей"
+        if low.endswith("я"):
+            return s[:-1] + "е"
+        if low.endswith("а"):
+            return s[:-1] + "е"
+        return s
+    # мужской
+    if low.endswith(("ов", "ев", "ин", "ын")):
+        return s + "у"
+    if low.endswith(("ский", "цкий", "ской", "цкой")):
+        return s[:-2] + "ому"
+    if low.endswith(("ий", "ый", "ой")):
+        return s[:-2] + "ому"
+    if low.endswith("ь"):
+        return s[:-1] + "ю"
+    return s
+
+
+def _short_addressee_dative(full_name: str, stored_greeting: str = "") -> str:
+    """«М. Г. Машковой» / «И. И. Иванову» — инициалы + фамилия в дательном."""
+    parts = [p for p in (full_name or "").replace("ё", "е").split() if p]
+    if not parts:
+        return ""
+    female = _is_female_name(full_name, stored_greeting)
+    surname = _dative_surname(parts[0], female)
+    if len(parts) >= 3:
+        return f"{parts[1][0]}. {parts[2][0]}. {surname}"
+    if len(parts) == 2:
+        return f"{parts[1][0]}. {surname}"
+    return surname
+
+
 def _personal_greeting(full_name: str, stored_greeting: str = "") -> str:
     stored = (stored_greeting or "").strip()
     if stored:
@@ -375,29 +422,36 @@ def _personal_greeting(full_name: str, stored_greeting: str = "") -> str:
 
 def build_fields(mailing: dict, org: dict) -> dict:
     person_name, email, stored_greeting = _contact_for_org(org)
-    # в теле письма — «для письма», иначе полное название
-    school = (org.get("letter_name") or "").strip() or (org.get("name") or "")
+    # в приглашении — полное официальное название; «название для письма» — только если основного нет
+    school = (org.get("name") or "").strip() or (org.get("letter_name") or "").strip()
     if org.get("kind") == db.KIND_SCHOOL:
         role_line = f"Директору {school}" if school else "Директору"
     else:
         role = (org.get("people") or [{}])[0].get("role") if org.get("people") else ""
         role_line = f"{role} {school}".strip() if role else school
-    # в шапке — инициалы директора, не letter_name школы
-    addressee = _short_addressee(person_name)
+    # в шапке — инициалы + фамилия в дательном («М. Г. Машковой»)
+    addressee = _short_addressee_dative(person_name, stored_greeting)
     greeting = _personal_greeting(person_name, stored_greeting)
     city = org.get("city") or ""
     if city and not city.lower().startswith("г"):
         city = f"г. {city}"
+    address = (org.get("address") or "").strip()
+    email = (email or "").strip()
+    # без пустых строк: иначе между «Директору…» и почтой появляется дыра
+    head_right = "<br/>".join(
+        part for part in (addressee, role_line, address, email) if part
+    )
     teams = ", ".join(t.get("name") or "" for t in (org.get("teams") or []) if t.get("name"))
     return {
         "school": school,
         "city": city,
-        "address": org.get("address") or "",
+        "address": address,
         "email": email,
         "phone": org.get("phone") or "",
         "director": person_name,
         "addressee": addressee,
         "role_line": role_line,
+        "head_right": head_right,
         "greeting": greeting,
         "date": mailing.get("letter_date") or "",
         "region": org.get("region") or "",
@@ -486,6 +540,11 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
     mode = mailing["mode"]
     tpl = template_path(mailing_id)
     annex = annex_path(mailing_id)
+    # актуальная шапка/блок «кому» — даже если в рассылке сохранён старый HTML
+    letter_html = pdf_letters.sync_letter_chrome(mailing.get("letter_html") or "")
+    if letter_html != (mailing.get("letter_html") or ""):
+        update_mailing(mailing_id, letter_html=letter_html)
+        mailing["letter_html"] = letter_html
     ok = fail = 0
     for row in letters:
         org = graph.get(row["org_id"])
@@ -498,7 +557,7 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
             dst=pdf,
             data=data,
             mode=mode,
-            html_template=mailing.get("letter_html") or "",
+            html_template=letter_html,
             template_pdf=tpl if tpl.exists() else None,
             annex_pdf=annex if annex.exists() else None,
         )

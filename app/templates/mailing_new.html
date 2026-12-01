@@ -40,15 +40,25 @@
       <label>Текст письма <span class="hint">поля как {% raw %}{{school}}{% endraw %}</span>
         <textarea name="letter_html" rows="16">{{ letter_html }}</textarea>
       </label>
-      <label>Приложение PDF <span class="hint">необязательно: инфописьмо, задания</span>
-        <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
-      </label>
+      <div class="file-slot" data-file-slot>
+        <p class="file-slot-label">Приложение PDF <span class="hint">необязательно: инфописьмо, задания</span></p>
+        <label class="file-slot-pick">
+          <span class="file-slot-btn">Выбрать файл…</span>
+          <input type="file" name="annex_pdf" accept="application/pdf,.pdf">
+        </label>
+        <p class="file-slot-chosen" data-file-chosen hidden></p>
+      </div>
     </div>
 
     <div data-mode-panel="pdf" hidden>
-      <label>PDF-шаблон <span class="hint">один файл с {% raw %}{{полями}}{% endraw %}</span>
-        <input type="file" name="template_pdf" accept="application/pdf,.pdf">
-      </label>
+      <div class="file-slot" data-file-slot>
+        <p class="file-slot-label">PDF-шаблон <span class="hint">один файл с {% raw %}{{полями}}{% endraw %}</span></p>
+        <label class="file-slot-pick">
+          <span class="file-slot-btn">Выбрать файл…</span>
+          <input type="file" name="template_pdf" accept="application/pdf,.pdf">
+        </label>
+        <p class="file-slot-chosen" data-file-chosen hidden></p>
+      </div>
       <p class="quiet">Второго файла не нужно — только шаблон.</p>
     </div>
 
@@ -78,6 +88,22 @@
   };
   form.querySelectorAll("[data-mode-toggle]").forEach((el) => el.addEventListener("change", sync));
   sync();
+
+  form.querySelectorAll("[data-file-slot]").forEach((slot) => {
+    const input = slot.querySelector('input[type="file"]');
+    const chosen = slot.querySelector("[data-file-chosen]");
+    if (!input || !chosen) return;
+    input.addEventListener("change", () => {
+      const name = input.files && input.files[0] ? input.files[0].name : "";
+      if (name) {
+        chosen.textContent = "Выбрано для загрузки: " + name;
+        chosen.hidden = false;
+      } else {
+        chosen.textContent = "";
+        chosen.hidden = true;
+      }
+    });
+  });
 })();
 </script>
 {% endblock %}
