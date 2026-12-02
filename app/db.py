@@ -646,6 +646,7 @@ def create_school(
     coach_name: str = "",
     coach_greeting: str = "",
     coach_email: str = "",
+    coach_phone: str = "",
     team: str = "",
     participation: str = "",
 ) -> int:
@@ -685,7 +686,7 @@ def create_school(
             (coach_name or "").strip(),
             (coach_greeting or "").strip(),
             (coach_email or "").strip(),
-            "",
+            (coach_phone or "").strip(),
         )
         team = (team or "").strip()
         if team:
@@ -1330,6 +1331,7 @@ def quick_set(org_id: int, field: str, value: str, role: str = "", by_user: str 
             "director_greeting": ("Директор", "greeting"),
             "coach_name": ("Руководитель", "full_name"),
             "coach_email": ("Руководитель", "email"),
+            "coach_phone": ("Руководитель", "phone"),
             "coach_greeting": ("Руководитель", "greeting"),
             "person_name": ("", "full_name"),
             "person_email": ("", "email"),

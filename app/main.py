@@ -612,7 +612,7 @@ async def school_new_save(request: Request):
     data = {key: str(form.get(key) or "").strip() for key in (
         "region", "city", "name", "address", "letter_name", "phone", "note",
         "director_name", "director_greeting", "director_email",
-        "coach_name", "coach_greeting", "coach_email",
+        "coach_name", "coach_greeting", "coach_email", "coach_phone",
         "team", "participation",
     )}
     try:

@@ -69,9 +69,14 @@
         <input name="coach_greeting" value="{{ form.coach_greeting or '' }}" autocomplete="off">
       </label>
     </div>
-    <label>Почта руководителя
-      <input name="coach_email" type="email" value="{{ form.coach_email or '' }}" autocomplete="off">
-    </label>
+    <div class="mail-grid">
+      <label>Почта руководителя
+        <input name="coach_email" type="email" value="{{ form.coach_email or '' }}" autocomplete="off">
+      </label>
+      <label>Телефон руководителя
+        <input name="coach_phone" value="{{ form.coach_phone or '' }}" autocomplete="off">
+      </label>
+    </div>
 
     <h2>Команда</h2>
     <div class="mail-grid">

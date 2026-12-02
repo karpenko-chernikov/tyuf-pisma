@@ -7,4 +7,6 @@ python scripts/seed_orgs_json.py \
   || echo "seed_orgs_json skipped"
 python scripts/seed_karandash_schools.py \
   || echo "seed_karandash_schools skipped"
+python scripts/seed_mostyuf_coaches.py \
+  || echo "seed_mostyuf_coaches skipped"
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000
