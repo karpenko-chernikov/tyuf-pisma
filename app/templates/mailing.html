@@ -148,7 +148,7 @@
       {% endif %}
 
       <div class="file-slot" data-file-slot>
-        <p class="file-slot-label">PDF-шаблон письма <span class="hint">главный файл с {% raw %}{{полями}}{% endraw %} — Карандаш, ТЮФ…</span></p>
+        <p class="file-slot-label">PDF-шаблон письма <span class="hint">любой PDF, где стоят поля вроде {% raw %}{{city}}{% endraw %}, {% raw %}{{school}}{% endraw %}</span></p>
         <label class="file-slot-pick">
           <span class="file-slot-btn">{{ "Заменить шаблон…" if has_template_pdf else "Загрузить шаблон…" }}</span>
           <input type="file" name="template_pdf" accept="application/pdf,.pdf">

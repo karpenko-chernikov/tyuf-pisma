@@ -54,8 +54,9 @@ PLACEHOLDERS = [
 PLACEHOLDER_HELP = """
 Рекомендуемый способ: режим «Текст на сайте» — поля {{…}} подставляются с нормальным переносом строк.
 
-Режим «PDF-шаблон» подходит только если каждое поле стоит отдельно (в шапке), а не внутри абзаца.
-Длинная подстановка внутрь строки в PDF наезжает на соседний текст — PDF не умеет переносить абзац.
+Режим «PDF-шаблон» хорошо для коротких полей в шапке (город, дата, адресат).
+Если {{school}} стоит внутри абзаца, PDF не умеет раздвинуть строку: длинное название
+сожмётся в узкое место или наедет на соседние слова. Для такого письма лучше текст на сайте.
 
 Как разметить текст на сайте или PDF
 1. В нужных местах впишите поле латиницей в двойных фигурных скобках.
@@ -508,6 +509,19 @@ def sync_letter_chrome(html: str) -> str:
     return text
 
 
+def _gap_after_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
+    """Правая граница свободного места после {{поля}} — до следующего слова в строке."""
+    mid_y = (rect.y0 + rect.y1) / 2
+    right = page.rect.x1 - 36
+    for x0, y0, x1, y1, *_ in page.get_text("words"):
+        if x0 < rect.x1 - 0.5:
+            continue
+        if abs((y0 + y1) / 2 - mid_y) > max(6.0, (rect.y1 - rect.y0) * 0.7):
+            continue
+        right = min(right, x0 - 1.5)
+    return max(rect.x1, right)
+
+
 def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
     """Подставляет {{field}} в PDF. Возвращает список полей, которых не нашли."""
     doc = pymupdf.open(src)
@@ -519,30 +533,30 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
             for key in sorted(data.keys(), key=len, reverse=True):
                 for needle in (f"{{{{{key}}}}}", f"{{{{ {key} }}}}"):
                     for rect in page.search_for(needle):
-                        # чуть расширим бокс — иначе длинное значение не влезает
+                        # redact ТОЛЬКО {{field}} — раньше бокс расширяли на 220pt
+                        # и белой заливкой съедали соседние слова («принять участие»…).
                         box = pymupdf.Rect(rect)
-                        box.x1 = min(page.rect.x1 - 36, max(box.x1, box.x0 + 220))
-                        box.y1 = max(box.y1, box.y0 + 14)
+                        write_right = _gap_after_rect(page, box)
                         value = str(data.get(key) or "").strip() or "—"
-                        # HTML-переносы из head_right в PDF не нужны
                         value = value.replace("<br/>", "\n").replace("<br>", "\n")
-                        jobs.append((box, value))
+                        jobs.append((box, write_right, value))
                         found.add(key)
             if not jobs:
                 continue
-            for rect, _ in jobs:
+            for rect, _, _ in jobs:
                 page.add_redact_annot(rect, fill=(1, 1, 1))
             page.apply_redactions(images=0)
             # TextWriter + Font: insert_text(fontfile=...) на этом PDF
             # рисует кириллицу точками; TextWriter — нормально.
             font = pymupdf.Font(fontfile=font_path)
             tw = pymupdf.TextWriter(page.rect)
-            for rect, value in jobs:
+            for rect, write_right, value in jobs:
                 lines = value.split("\n")
-                widest = max((font.text_length(line, fontsize=12) for line in lines), default=0.0)
-                size = 12.0
-                if widest > rect.width > 0:
-                    size = max(8.0, 12.0 * (rect.width / widest))
+                max_w = max(8.0, write_right - rect.x0)
+                size = min(12.0, max(9.0, (rect.y1 - rect.y0) * 0.9))
+                widest = max((font.text_length(line, fontsize=size) for line in lines), default=0.0)
+                if widest > max_w > 0:
+                    size = max(6.5, size * (max_w / widest))
                 y = rect.y0 + size * 0.85
                 for i, line in enumerate(lines):
                     tw.append(
