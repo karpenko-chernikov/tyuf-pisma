@@ -722,16 +722,31 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
             for job in simple_jobs:
                 size = job["size"]
                 use_font = bold_font if job["bold"] else font
-                lines = job["value"].split("\n")
+                lines = [ln for ln in job["value"].split("\n") if ln.strip() or len(job["value"].split("\n")) == 1]
                 max_w = max(8.0, job["write_right"] - job["rect"].x0)
+                # не лезем вниз в следующий блок (greeting / абзац)
+                max_bottom = page.rect.y1 - 36
+                for x0, y0, x1, y1, *_ in page.get_text("words"):
+                    if y0 <= job["rect"].y1 + 1:
+                        continue
+                    if x1 < job["rect"].x0 - 20:
+                        continue
+                    max_bottom = min(max_bottom, y0 - 3)
                 widest = max((use_font.text_length(line, fontsize=size) for line in lines), default=0.0)
                 if widest > max_w > 0:
-                    size = max(size * 0.85, size * (max_w / widest))
-                # baseline как у исходного текста, не «уехавший» вверх
+                    size = max(8.0, size * (max_w / widest))
+                leading = size + 2
+                # если много строк шапки — уплотняем, чтобы не наехать на текст письма
+                room = max(size, max_bottom - job["rect"].y0)
+                while len(lines) > 1 and (len(lines) - 1) * leading + size > room and size > 8:
+                    size -= 0.4
+                    leading = size + 1.2
                 y = job["rect"].y0 + job["size"] * 0.8
                 for i, line in enumerate(lines):
+                    if y + i * leading > max_bottom + size * 0.2:
+                        break
                     tw.append(
-                        pymupdf.Point(job["rect"].x0, y + i * (size + 2)),
+                        pymupdf.Point(job["rect"].x0, y + i * leading),
                         line,
                         font=use_font,
                         fontsize=size,
