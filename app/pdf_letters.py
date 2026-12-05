@@ -522,47 +522,218 @@ def _gap_after_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
     return max(rect.x1, right)
 
 
+def _span_style_at(page: pymupdf.Page, rect: pymupdf.Rect) -> tuple[float, bool]:
+    """Кегль и жирность исходного {{поля}}."""
+    mid_x = (rect.x0 + rect.x1) / 2
+    mid_y = (rect.y0 + rect.y1) / 2
+    best = None
+    for block in page.get_text("dict").get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                x0, y0, x1, y1 = span["bbox"]
+                if x0 <= mid_x <= x1 and y0 <= mid_y <= y1:
+                    size = float(span.get("size") or 12)
+                    bold = bool(span.get("flags", 0) & 2**4) or "Bold" in (span.get("font") or "")
+                    return size, bold
+                dist = abs((y0 + y1) / 2 - mid_y) + abs((x0 + x1) / 2 - mid_x) * 0.05
+                if best is None or dist < best[0]:
+                    best = (dist, float(span.get("size") or 12), bool(span.get("flags", 0) & 2**4))
+    if best:
+        return best[1], best[2]
+    return 12.0, False
+
+
+def _block_for_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> dict | None:
+    mid_x = (rect.x0 + rect.x1) / 2
+    mid_y = (rect.y0 + rect.y1) / 2
+    for block in page.get_text("dict").get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        x0, y0, x1, y1 = block["bbox"]
+        if x0 - 1 <= mid_x <= x1 + 1 and y0 - 1 <= mid_y <= y1 + 1:
+            return block
+    return None
+
+
+def _block_plain(block: dict) -> str:
+    parts = []
+    for line in block.get("lines", []):
+        raw = "".join(span["text"] for span in line.get("spans", []))
+        parts.append(raw.replace("\xa0", " ").strip())
+    text = " ".join(p for p in parts if p)
+    return re.sub(r" {2,}", " ", text)
+
+
+def _wrap_line(text: str, font: pymupdf.Font, size: float, width: float) -> list[str]:
+    words = text.split()
+    if not words:
+        return []
+    lines: list[str] = []
+    cur = ""
+    for word in words:
+        trial = (cur + " " + word).strip()
+        if font.text_length(trial, fontsize=size) <= width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _append_mixed(
+    tw: pymupdf.TextWriter,
+    origin: pymupdf.Point,
+    line: str,
+    *,
+    font: pymupdf.Font,
+    bold_font: pymupdf.Font,
+    size: float,
+    bold_chunks: list[str],
+) -> None:
+    """Пишет строку; куски из bold_chunks — жирным."""
+    x = origin.x
+    y = origin.y
+    rest = line
+    while rest:
+        hit_at = None
+        hit = ""
+        for chunk in bold_chunks:
+            if not chunk:
+                continue
+            idx = rest.find(chunk)
+            if idx < 0:
+                continue
+            if hit_at is None or idx < hit_at:
+                hit_at = idx
+                hit = chunk
+        if hit_at is None:
+            tw.append(pymupdf.Point(x, y), rest, font=font, fontsize=size)
+            return
+        if hit_at > 0:
+            before = rest[:hit_at]
+            tw.append(pymupdf.Point(x, y), before, font=font, fontsize=size)
+            x += font.text_length(before, fontsize=size)
+        tw.append(pymupdf.Point(x, y), hit, font=bold_font, fontsize=size)
+        x += bold_font.text_length(hit, fontsize=size)
+        rest = rest[hit_at + len(hit) :]
+
+
 def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
     """Подставляет {{field}} в PDF. Возвращает список полей, которых не нашли."""
     doc = pymupdf.open(src)
     font_path = str(fontfile())
+    bold_path = _font_path(FONT_BOLD_CANDIDATES) or font_path
     found = set()
     try:
         for page in doc:
-            jobs = []
+            hits: list[dict] = []
             for key in sorted(data.keys(), key=len, reverse=True):
+                value = str(data.get(key) or "").strip() or "—"
+                value = value.replace("<br/>", "\n").replace("<br>", "\n")
                 for needle in (f"{{{{{key}}}}}", f"{{{{ {key} }}}}"):
                     for rect in page.search_for(needle):
-                        # redact ТОЛЬКО {{field}} — раньше бокс расширяли на 220pt
-                        # и белой заливкой съедали соседние слова («принять участие»…).
-                        box = pymupdf.Rect(rect)
-                        write_right = _gap_after_rect(page, box)
-                        value = str(data.get(key) or "").strip() or "—"
-                        value = value.replace("<br/>", "\n").replace("<br>", "\n")
-                        jobs.append((box, write_right, value))
+                        size, bold = _span_style_at(page, rect)
+                        hits.append(
+                            {
+                                "key": key,
+                                "rect": pymupdf.Rect(rect),
+                                "value": value,
+                                "size": size,
+                                "bold": bold,
+                                "block": _block_for_rect(page, rect),
+                            }
+                        )
                         found.add(key)
-            if not jobs:
+            if not hits:
                 continue
-            for rect, _, _ in jobs:
-                page.add_redact_annot(rect, fill=(1, 1, 1))
-            page.apply_redactions(images=0)
-            # TextWriter + Font: insert_text(fontfile=...) на этом PDF
-            # рисует кириллицу точками; TextWriter — нормально.
+
             font = pymupdf.Font(fontfile=font_path)
+            bold_font = pymupdf.Font(fontfile=bold_path)
+            # Абзац целиком, если поле не влезает в исходный зазор при родном кегле
+            # (типично {{school}} внутри строки).
+            para_jobs: list[dict] = []
+            simple_jobs: list[dict] = []
+            used_blocks: set[int] = set()
+            for hit in hits:
+                block = hit["block"]
+                write_right = _gap_after_rect(page, hit["rect"])
+                max_w = max(8.0, write_right - hit["rect"].x0)
+                need = max(
+                    (font.text_length(line, fontsize=hit["size"]) for line in hit["value"].split("\n")),
+                    default=0.0,
+                )
+                lines_in_block = len((block or {}).get("lines") or [])
+                cramped = need > max_w + 0.5 or lines_in_block >= 3
+                if cramped and block is not None:
+                    bid = id(block)
+                    if bid in used_blocks:
+                        continue
+                    used_blocks.add(bid)
+                    plain = _block_plain(block)
+                    for other in hits:
+                        plain = plain.replace(f"{{{{{other['key']}}}}}", other["value"])
+                        plain = plain.replace(f"{{{{ {other['key']} }}}}", other["value"])
+                    para_jobs.append(
+                        {
+                            "bbox": pymupdf.Rect(block["bbox"]),
+                            "text": plain,
+                            "size": hit["size"],
+                            "bold_chunks": [
+                                h["value"] for h in hits if h.get("bold") and h["value"] in plain
+                            ],
+                        }
+                    )
+                else:
+                    if block is not None and id(block) in used_blocks:
+                        continue
+                    simple_jobs.append({**hit, "write_right": write_right})
+
+            for job in para_jobs:
+                page.add_redact_annot(job["bbox"] + (-0.8, -0.8, 0.8, 0.8), fill=(1, 1, 1))
+            for job in simple_jobs:
+                page.add_redact_annot(job["rect"], fill=(1, 1, 1))
+            page.apply_redactions(images=0)
+
             tw = pymupdf.TextWriter(page.rect)
-            for rect, write_right, value in jobs:
-                lines = value.split("\n")
-                max_w = max(8.0, write_right - rect.x0)
-                size = min(12.0, max(9.0, (rect.y1 - rect.y0) * 0.9))
-                widest = max((font.text_length(line, fontsize=size) for line in lines), default=0.0)
-                if widest > max_w > 0:
-                    size = max(6.5, size * (max_w / widest))
-                y = rect.y0 + size * 0.85
+            for job in para_jobs:
+                size = job["size"]
+                leading = size * 1.38
+                lines = _wrap_line(job["text"], font, size, job["bbox"].width)
+                # если абзац вылез — чуть ужмём кегль
+                while len(lines) * leading > job["bbox"].height + size * 0.6 and size > 10:
+                    size -= 0.3
+                    leading = size * 1.38
+                    lines = _wrap_line(job["text"], font, size, job["bbox"].width)
+                y = job["bbox"].y0 + size * 0.8
                 for i, line in enumerate(lines):
-                    tw.append(
-                        pymupdf.Point(rect.x0, y + i * (size + 2)),
+                    _append_mixed(
+                        tw,
+                        pymupdf.Point(job["bbox"].x0, y + i * leading),
                         line,
                         font=font,
+                        bold_font=bold_font,
+                        size=size,
+                        bold_chunks=job["bold_chunks"],
+                    )
+            for job in simple_jobs:
+                size = job["size"]
+                use_font = bold_font if job["bold"] else font
+                lines = job["value"].split("\n")
+                max_w = max(8.0, job["write_right"] - job["rect"].x0)
+                widest = max((use_font.text_length(line, fontsize=size) for line in lines), default=0.0)
+                if widest > max_w > 0:
+                    size = max(size * 0.85, size * (max_w / widest))
+                # baseline как у исходного текста, не «уехавший» вверх
+                y = job["rect"].y0 + job["size"] * 0.8
+                for i, line in enumerate(lines):
+                    tw.append(
+                        pymupdf.Point(job["rect"].x0, y + i * (size + 2)),
+                        line,
+                        font=use_font,
                         fontsize=size,
                     )
             tw.write_text(page)
