@@ -522,6 +522,32 @@ def _gap_after_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
     return max(rect.x1, right)
 
 
+def _safe_bottom_below(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
+    """Нижняя граница правой колонки шапки. Считать ДО redaction.
+
+    Обращение слева ({{greeting}}) не ограничивает правую колонку —
+    стоп только по тексту, который пересекает эту колонку, или по
+    широкому абзацу письма.
+    """
+    col_left = rect.x0 - 8
+    bottom = min(rect.y0 + 90, page.rect.y1 - 48)
+    for block in page.get_text("dict").get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        x0, y0, x1, y1 = block["bbox"]
+        if y0 <= rect.y1 + 2:
+            continue
+        width = x1 - x0
+        # широкий текстовый блок = абзац письма
+        if width > page.rect.width * 0.55:
+            bottom = min(bottom, y0 - 6)
+            continue
+        # узкий блок в нашей правой колонке
+        if x1 >= col_left and x0 >= page.rect.width * 0.35:
+            bottom = min(bottom, y0 - 4)
+    return max(rect.y1 + 2, bottom)
+
+
 def _span_style_at(page: pymupdf.Page, rect: pymupdf.Rect) -> tuple[float, bool]:
     """Кегль и жирность исходного {{поля}}."""
     mid_x = (rect.x0 + rect.x1) / 2
@@ -637,14 +663,19 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                 for needle in (f"{{{{{key}}}}}", f"{{{{ {key} }}}}"):
                     for rect in page.search_for(needle):
                         size, bold = _span_style_at(page, rect)
+                        box = pymupdf.Rect(rect)
                         hits.append(
                             {
                                 "key": key,
-                                "rect": pymupdf.Rect(rect),
+                                "rect": box,
                                 "value": value,
                                 "size": size,
                                 "bold": bold,
-                                "block": _block_for_rect(page, rect),
+                                "block": _block_for_rect(page, box),
+                                # геометрию фиксируем ДО redaction — иначе «безопасное дно»
+                                # пропадает вместе с абзацем и шапка лезет в текст письма
+                                "write_right": _gap_after_rect(page, box),
+                                "safe_bottom": _safe_bottom_below(page, box),
                             }
                         )
                         found.add(key)
@@ -653,22 +684,24 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
 
             font = pymupdf.Font(fontfile=font_path)
             bold_font = pymupdf.Font(fontfile=bold_path)
-            # Абзац целиком, если поле не влезает в исходный зазор при родном кегле
-            # (типично {{school}} внутри строки).
             para_jobs: list[dict] = []
             simple_jobs: list[dict] = []
             used_blocks: set[int] = set()
             for hit in hits:
                 block = hit["block"]
-                write_right = _gap_after_rect(page, hit["rect"])
-                max_w = max(8.0, write_right - hit["rect"].x0)
+                max_w = max(8.0, hit["write_right"] - hit["rect"].x0)
                 need = max(
                     (font.text_length(line, fontsize=hit["size"]) for line in hit["value"].split("\n")),
                     default=0.0,
                 )
                 lines_in_block = len((block or {}).get("lines") or [])
-                cramped = need > max_w + 0.5 or lines_in_block >= 3
-                if cramped and block is not None:
+                # длинное поле внутри абзаца → переписать весь блок
+                cramped = (
+                    hit["key"] == "school"
+                    or need > max_w + 0.5
+                    or (lines_in_block >= 3 and "\n" not in hit["value"])
+                )
+                if cramped and block is not None and "\n" not in hit["value"]:
                     bid = id(block)
                     if bid in used_blocks:
                         continue
@@ -683,17 +716,19 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                             "text": plain,
                             "size": hit["size"],
                             "bold_chunks": [
-                                h["value"] for h in hits if h.get("bold") and h["value"] in plain
+                                h["value"]
+                                for h in hits
+                                if h.get("bold") and h["value"] and h["value"] in plain
                             ],
                         }
                     )
                 else:
                     if block is not None and id(block) in used_blocks:
                         continue
-                    simple_jobs.append({**hit, "write_right": write_right})
+                    simple_jobs.append(hit)
 
             for job in para_jobs:
-                page.add_redact_annot(job["bbox"] + (-0.8, -0.8, 0.8, 0.8), fill=(1, 1, 1))
+                page.add_redact_annot(job["bbox"] + (-1.0, -1.0, 1.0, 1.0), fill=(1, 1, 1))
             for job in simple_jobs:
                 page.add_redact_annot(job["rect"], fill=(1, 1, 1))
             page.apply_redactions(images=0)
@@ -703,10 +738,9 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                 size = job["size"]
                 leading = size * 1.38
                 lines = _wrap_line(job["text"], font, size, job["bbox"].width)
-                # если абзац вылез — чуть ужмём кегль
-                while len(lines) * leading > job["bbox"].height + size * 0.6 and size > 10:
-                    size -= 0.3
-                    leading = size * 1.38
+                while len(lines) * leading > job["bbox"].height + size * 0.8 and size > 10.5:
+                    size -= 0.25
+                    leading = size * 1.35
                     lines = _wrap_line(job["text"], font, size, job["bbox"].width)
                 y = job["bbox"].y0 + size * 0.8
                 for i, line in enumerate(lines):
@@ -720,33 +754,31 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                         bold_chunks=job["bold_chunks"],
                     )
             for job in simple_jobs:
-                size = job["size"]
                 use_font = bold_font if job["bold"] else font
-                lines = [ln for ln in job["value"].split("\n") if ln.strip() or len(job["value"].split("\n")) == 1]
-                max_w = max(8.0, job["write_right"] - job["rect"].x0)
-                # не лезем вниз в следующий блок (greeting / абзац)
-                max_bottom = page.rect.y1 - 36
-                for x0, y0, x1, y1, *_ in page.get_text("words"):
-                    if y0 <= job["rect"].y1 + 1:
-                        continue
-                    if x1 < job["rect"].x0 - 20:
-                        continue
-                    max_bottom = min(max_bottom, y0 - 3)
-                widest = max((use_font.text_length(line, fontsize=size) for line in lines), default=0.0)
-                if widest > max_w > 0:
-                    size = max(8.0, size * (max_w / widest))
-                leading = size + 2
-                # если много строк шапки — уплотняем, чтобы не наехать на текст письма
-                room = max(size, max_bottom - job["rect"].y0)
-                while len(lines) > 1 and (len(lines) - 1) * leading + size > room and size > 8:
-                    size -= 0.4
-                    leading = size + 1.2
-                y = job["rect"].y0 + job["size"] * 0.8
+                size = min(job["size"], 11.0) if "\n" in job["value"] else job["size"]
+                col_w = max(40.0, page.rect.x1 - 36 - job["rect"].x0)
+                # каждая логическая строка шапки → перенос по ширине колонки
+                chunks = [ln.strip() for ln in job["value"].split("\n") if ln.strip()]
+                if not chunks:
+                    chunks = ["—"]
+                lines: list[str] = []
+                for chunk in chunks:
+                    lines.extend(_wrap_line(chunk, use_font, size, col_w))
+                leading = size * 1.22
+                room = max(size + 2, job["safe_bottom"] - job["rect"].y0)
+                while len(lines) * leading > room + 1 and size > 7.5:
+                    size -= 0.3
+                    leading = size * 1.15
+                    lines = []
+                    for chunk in chunks:
+                        lines.extend(_wrap_line(chunk, use_font, size, col_w))
+                y = job["rect"].y0 + min(job["size"], 11.0) * 0.75
                 for i, line in enumerate(lines):
-                    if y + i * leading > max_bottom + size * 0.2:
+                    baseline = y + i * leading
+                    if baseline > job["safe_bottom"] - 0.5:
                         break
                     tw.append(
-                        pymupdf.Point(job["rect"].x0, y + i * leading),
+                        pymupdf.Point(job["rect"].x0, baseline),
                         line,
                         font=use_font,
                         fontsize=size,
