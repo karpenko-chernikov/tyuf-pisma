@@ -38,14 +38,48 @@
       {% if has_pdf %}
       <iframe
         class="pdf-frame"
+        id="pdf-frame"
         title="Письмо PDF"
-        src="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}#view=FitH"
+        data-pdf-url="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}"
       ></iframe>
-      <p class="quiet preview-fallback">
-        Если превью пустое или старое —
-        <a href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}" target="_blank" rel="noopener">откройте PDF в новой вкладке</a>
-        (жёсткое обновление: Cmd+Shift+R).
+      <p class="quiet preview-fallback" id="pdf-fallback">
+        Если превью пустое —
+        <a href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}" target="_blank" rel="noopener">откройте PDF в новой вкладке</a>.
       </p>
+      <script>
+      (() => {
+        const frame = document.getElementById("pdf-frame");
+        if (!frame) return;
+        const url = frame.getAttribute("data-pdf-url");
+        if (!url) return;
+        const fallback = document.getElementById("pdf-fallback");
+        fetch(url, { credentials: "same-origin", headers: { Accept: "application/pdf" } })
+          .then((r) => {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            const ct = (r.headers.get("content-type") || "").toLowerCase();
+            if (ct && !ct.includes("pdf") && !ct.includes("octet-stream")) {
+              throw new Error("Ответ не PDF (" + ct + ")");
+            }
+            return r.blob();
+          })
+          .then((blob) => {
+            if (!blob || blob.size < 64) throw new Error("пустой файл");
+            const objectUrl = URL.createObjectURL(blob);
+            frame.src = objectUrl + "#view=FitH";
+            frame.addEventListener("load", () => URL.revokeObjectURL(objectUrl), { once: true });
+          })
+          .catch((err) => {
+            if (fallback) {
+              fallback.innerHTML =
+                '<span class="err">Превью не удалось: ' +
+                String(err.message || err) +
+                '. </span><a href="' +
+                url +
+                '" target="_blank" rel="noopener">Открыть PDF в новой вкладке</a>';
+            }
+          });
+      })();
+      </script>
       {% else %}
       <p class="err">
         {% if letter.error %}{{ letter.error }}

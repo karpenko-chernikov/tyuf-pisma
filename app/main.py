@@ -1281,17 +1281,34 @@ def mailing_letter_send(request: Request, mailing_id: int, letter_id: int):
     )
 
 
-@app.get("/mailings/{mailing_id}/letters/{letter_id}/pdf")
+@app.api_route("/mailings/{mailing_id}/letters/{letter_id}/pdf", methods=["GET", "HEAD"])
 def mailing_letter_pdf(request: Request, mailing_id: int, letter_id: int):
+    wants_html = "text/html" in (request.headers.get("accept") or "")
     if current_user(request) is None:
-        return RedirectResponse("/login", status_code=303)
+        if wants_html:
+            return RedirectResponse("/login", status_code=303)
+        return Response("Нужен вход", status_code=401, media_type="text/plain")
     letter = mailings.get_letter(letter_id)
     if not letter or letter["mailing_id"] != mailing_id:
-        return RedirectResponse("/mailings", status_code=303)
+        if wants_html:
+            return RedirectResponse("/mailings", status_code=303)
+        return Response("Письмо не найдено", status_code=404, media_type="text/plain")
     path = mailings.letter_pdf_path(mailing_id, letter_id)
     if not path.exists():
-        return RedirectResponse(f"/mailings/{mailing_id}/letters/{letter_id}?flash=gen-fail", status_code=303)
-    # Без filename: иначе браузер скачивает. content_disposition_type=inline — просмотр.
+        if wants_html:
+            return RedirectResponse(
+                f"/mailings/{mailing_id}/letters/{letter_id}?flash=gen-fail",
+                status_code=303,
+            )
+        return Response("PDF нет на диске", status_code=404, media_type="text/plain")
+    # Проверка, что это настоящий PDF (иначе Chrome: «Не удалось загрузить»)
+    try:
+        head = path.read_bytes()[:5]
+    except OSError:
+        return Response("Не удалось прочитать PDF", status_code=500, media_type="text/plain")
+    if head != b"%PDF-":
+        return Response("Файл повреждён (не PDF)", status_code=500, media_type="text/plain")
+    # Без filename — иначе браузер скачивает вместо просмотра.
     resp = FileResponse(
         path,
         media_type="application/pdf",
