@@ -1290,11 +1290,13 @@ def mailing_letter_pdf(request: Request, mailing_id: int, letter_id: int):
         return RedirectResponse("/mailings", status_code=303)
     path = mailings.letter_pdf_path(mailing_id, letter_id)
     if not path.exists():
-        return RedirectResponse(f"/mailings/{mailing_id}/letters/{letter_id}", status_code=303)
-    # inline без filename — иначе Chrome/Safari часто скачивают вместо просмотра
-    # Cache-Control: без кэша, иначе после пересборки в iframe виден старый PDF
-    data = path.read_bytes()
-    resp = Response(content=data, media_type="application/pdf")
+        return RedirectResponse(f"/mailings/{mailing_id}/letters/{letter_id}?flash=gen-fail", status_code=303)
+    # Без filename: иначе браузер скачивает. content_disposition_type=inline — просмотр.
+    resp = FileResponse(
+        path,
+        media_type="application/pdf",
+        content_disposition_type="inline",
+    )
     resp.headers["Content-Disposition"] = "inline"
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     resp.headers["Pragma"] = "no-cache"

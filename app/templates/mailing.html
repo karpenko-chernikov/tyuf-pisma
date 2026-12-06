@@ -258,7 +258,6 @@
             </td>
             <td class="row-actions">
               <a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}">Открыть</a>
-              {% if row.pdf_name %}<a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}/pdf" target="_blank" rel="noopener">Открыть PDF</a>{% endif %}
               <form method="post" action="/mailings/{{ mailing.id }}/letters/{{ row.id }}/delete" onsubmit="return confirm('Убрать из рассылки?');">
                 <button class="text" type="submit">Убрать</button>
               </form>

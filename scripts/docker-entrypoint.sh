@@ -9,4 +9,6 @@ python scripts/seed_karandash_schools.py \
   || echo "seed_karandash_schools skipped"
 python scripts/seed_mostyuf_coaches.py \
   || echo "seed_mostyuf_coaches skipped"
+python scripts/sync_center_leaders.py \
+  || echo "sync_center_leaders skipped"
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000

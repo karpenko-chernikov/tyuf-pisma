@@ -22,7 +22,7 @@
       {% if letter.email %}<p><a class="mailings" href="mailto:{{ letter.email }}">{{ letter.email }}</a>{% if letter.person_name %} · {{ letter.person_name }}{% endif %}</p>{% endif %}
     </div>
     <div class="mail-actions">
-      {% if has_pdf %}<a class="solid-link" href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf" target="_blank" rel="noopener">Открыть PDF</a>{% endif %}
+      {% if has_pdf %}<a class="solid-link" href="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/pdf?v={{ pdf_version }}" target="_blank" rel="noopener">Скачать / новая вкладка</a>{% endif %}
       <form method="post" action="/mailings/{{ mailing.id }}/letters/{{ letter.id }}/sent"><button class="solid ghost" type="submit">Отметить отправленным</button></form>
     </div>
   </div>
