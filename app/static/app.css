@@ -798,7 +798,7 @@ button.text.danger:hover { color: #8b1e1e; }
   white-space: nowrap;
 }
 .mail-sheet td:nth-child(4) .chip {
-  display: inline-block;
+  display: inline-flex;
 }
 .mail-sheet .name a { color: inherit; text-decoration: none; }
 .mail-sheet .name a:hover { color: var(--brand); }
