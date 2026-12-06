@@ -30,6 +30,9 @@ jobs:
               "$SSH_USER@$SSH_HOST" 'bash -s' <<'EOF'
           set -euo pipefail
           cd /var/www/tyuf-pisma
+          docker system prune -af || true
+          docker builder prune -af || true
+          df -h / || true
           git fetch origin main
           git reset --hard origin/main
           docker build -t tyuf-pisma .
@@ -41,5 +44,6 @@ jobs:
             -v /var/www/tyuf-pisma/.env:/app/.env:ro \
             -v /var/www/tyuf-pisma/data:/app/data \
             -d tyuf-pisma
-          docker image prune -f
+          docker image prune -f || true
+          df -h / || true
           EOF
