@@ -43,11 +43,16 @@
         </button>
       </form>
       <a class="solid-link ghost" href="/mailings/{{ mailing.id }}/zip">Скачать ZIP</a>
-      <form method="post" action="/mailings/{{ mailing.id }}/send" onsubmit="return confirm('Отправить письма «к отправке» и «не ушло». Уже отправленные не трогаем.');">
-        <button class="solid" type="submit"{% if not letters or not mail_accounts or not mailing.email_account_id %} disabled title="Нужны ящик в Кабинете и настройки отправки ниже"{% endif %}>
-          Отправить с сайта
-        </button>
-      </form>
+      <button
+        class="solid"
+        type="button"
+        id="send-start"
+        data-mailing-id="{{ mailing.id }}"
+        data-sendable="{{ status_counts.ready + status_counts.failed }}"
+        {% if not letters or not mail_accounts or not mailing.email_account_id %} disabled title="Нужны ящик в Кабинете и настройки отправки ниже"{% endif %}
+      >
+        Отправить с сайта
+      </button>
       <form method="post" action="/mailings/{{ mailing.id }}/delete" onsubmit="return confirm('Удалить рассылку «{{ mailing.title }}» и все её письма?');">
         <button class="solid ghost danger" type="submit">Удалить рассылку</button>
       </form>
@@ -78,6 +83,18 @@
     </ul>
   </div>
   {% endif %}
+
+  <div class="send-progress" id="send-progress" hidden>
+    <div class="send-progress-head">
+      <strong id="send-progress-title">Отправка…</strong>
+      <button type="button" class="text" id="send-stop" hidden>Остановить</button>
+    </div>
+    <div class="send-progress-track" aria-hidden="true">
+      <div class="send-progress-fill" id="send-progress-fill"></div>
+    </div>
+    <p class="send-progress-meta" id="send-progress-meta">0 / 0</p>
+    <p class="quiet" id="send-progress-detail"></p>
+  </div>
   {% if flash and flash.startswith("added-") %}
   <p class="ok">
     Добавлено: {{ flash.split('-')[1] }}{% if flash.split('-')|length >= 5 %},
@@ -241,7 +258,7 @@
             </td>
             <td class="row-actions">
               <a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}">Открыть</a>
-              {% if row.pdf_name %}<a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}/pdf" target="_blank" rel="noopener">PDF</a>{% endif %}
+              {% if row.pdf_name %}<a href="/mailings/{{ mailing.id }}/letters/{{ row.id }}/pdf" target="_blank" rel="noopener">Открыть PDF</a>{% endif %}
               <form method="post" action="/mailings/{{ mailing.id }}/letters/{{ row.id }}/delete" onsubmit="return confirm('Убрать из рассылки?');">
                 <button class="text" type="submit">Убрать</button>
               </form>
@@ -394,30 +411,168 @@
 <script>
 (() => {
   const form = document.getElementById("mail-settings");
-  if (!form) return;
-  const sync = () => {
-    const mode = form.querySelector('input[name="mode"]:checked')?.value || "html";
-    form.querySelectorAll("[data-mode-panel]").forEach((el) => {
-      el.hidden = el.getAttribute("data-mode-panel") !== mode;
-    });
-  };
-  form.querySelectorAll("[data-mode-toggle]").forEach((el) => el.addEventListener("change", sync));
-  sync();
+  if (form) {
+    const sync = () => {
+      const mode = form.querySelector('input[name="mode"]:checked')?.value || "html";
+      form.querySelectorAll("[data-mode-panel]").forEach((el) => {
+        el.hidden = el.getAttribute("data-mode-panel") !== mode;
+      });
+    };
+    form.querySelectorAll("[data-mode-toggle]").forEach((el) => el.addEventListener("change", sync));
+    sync();
 
-  form.querySelectorAll("[data-file-slot]").forEach((slot) => {
-    const input = slot.querySelector('input[type="file"]');
-    const chosen = slot.querySelector("[data-file-chosen]");
-    if (!input || !chosen) return;
-    input.addEventListener("change", () => {
-      const name = input.files && input.files[0] ? input.files[0].name : "";
-      if (name) {
-        chosen.textContent = "Выбрано для загрузки: " + name;
-        chosen.hidden = false;
-      } else {
-        chosen.textContent = "";
-        chosen.hidden = true;
+    form.querySelectorAll("[data-file-slot]").forEach((slot) => {
+      const input = slot.querySelector('input[type="file"]');
+      const chosen = slot.querySelector("[data-file-chosen]");
+      if (!input || !chosen) return;
+      input.addEventListener("change", () => {
+        const name = input.files && input.files[0] ? input.files[0].name : "";
+        if (name) {
+          chosen.textContent = "Выбрано для загрузки: " + name;
+          chosen.hidden = false;
+        } else {
+          chosen.textContent = "";
+          chosen.hidden = true;
+        }
+      });
+    });
+  }
+
+  const startBtn = document.getElementById("send-start");
+  const panel = document.getElementById("send-progress");
+  const fill = document.getElementById("send-progress-fill");
+  const meta = document.getElementById("send-progress-meta");
+  const detail = document.getElementById("send-progress-detail");
+  const title = document.getElementById("send-progress-title");
+  const stopBtn = document.getElementById("send-stop");
+  if (!startBtn || !panel) return;
+
+  let stopRequested = false;
+  const mailingId = startBtn.dataset.mailingId;
+
+  const setChips = (counts) => {
+    if (!counts) return;
+    const strip = document.querySelector(".status-strip");
+    if (!strip) return;
+    const map = {
+      "status-ready": "к отправке " + (counts.ready || 0),
+      "status-failed": "не ушло " + (counts.failed || 0),
+      "status-sent": "отправлено " + (counts.done || 0),
+      "status-new": "нет PDF " + (counts.new || 0),
+      "status-error": "ошибка PDF " + (counts.error || 0),
+    };
+    strip.querySelectorAll(".chip").forEach((chip) => {
+      for (const [cls, text] of Object.entries(map)) {
+        if (chip.classList.contains(cls)) chip.textContent = text;
       }
     });
+  };
+
+  const render = (state) => {
+    const total = state.total || 0;
+    const done = state.sentOk + state.sentFail;
+    const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    fill.style.width = pct + "%";
+    meta.textContent = done + " / " + total + " · ушло " + state.sentOk + " · не ушло " + state.sentFail;
+    if (state.lastOrg) {
+      detail.textContent = "Сейчас: " + state.lastOrg;
+    } else if (state.message) {
+      detail.textContent = state.message;
+    } else {
+      detail.textContent = state.running ? "Отправляем пачками по несколько писем…" : "";
+    }
+    setChips(state.counts);
+  };
+
+  const finish = (state, err) => {
+    stopRequested = false;
+    startBtn.disabled = false;
+    stopBtn.hidden = true;
+    title.textContent = err ? "Отправка прервана" : "Отправка завершена";
+    state.running = false;
+    state.message = err || ("Готово: ушло " + state.sentOk + ", не ушло " + state.sentFail + ".");
+    state.lastOrg = "";
+    render(state);
+    if (!err) {
+      window.setTimeout(() => {
+        window.location.href =
+          "/mailings/" + mailingId +
+          "?flash=send-" + state.sentOk + "-" + state.sentFail +
+          "-0-0-0-0";
+      }, 700);
+    }
+  };
+
+  stopBtn.addEventListener("click", () => {
+    stopRequested = true;
+    stopBtn.disabled = true;
+    title.textContent = "Останавливаем…";
+  });
+
+  startBtn.addEventListener("click", async () => {
+    const sendable = Number(startBtn.dataset.sendable || "0");
+    if (!sendable) {
+      alert("Нет писем со статусом «к отправке» или «не ушло».");
+      return;
+    }
+    if (!confirm("Отправить письма «к отправке» и «не ушло». Уже отправленные не трогаем. Продолжить?")) {
+      return;
+    }
+    stopRequested = false;
+    startBtn.disabled = true;
+    stopBtn.hidden = false;
+    stopBtn.disabled = false;
+    panel.hidden = false;
+    title.textContent = "Отправка…";
+    const state = {
+      total: sendable,
+      sentOk: 0,
+      sentFail: 0,
+      running: true,
+      counts: null,
+      lastOrg: "",
+      message: "",
+    };
+    render(state);
+
+    try {
+      while (!stopRequested) {
+        const res = await fetch("/mailings/" + mailingId + "/send-batch", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ limit: 5, pause: 1 }),
+        });
+        const data = await res.json();
+        if (!res.ok && data.error && !data.processed) {
+          finish(state, data.error || "Ошибка сервера");
+          return;
+        }
+        state.sentOk += Number(data.ok || 0);
+        state.sentFail += Number(data.fail || 0);
+        state.counts = data.status_counts || state.counts;
+        state.lastOrg = data.last_org || "";
+        if (data.error && data.processed) {
+          state.message = data.error;
+        }
+        // если очередь была больше data-sendable (например, после сбоев) — подтянуть total
+        const remaining = Number(data.remaining || 0);
+        const processed = state.sentOk + state.sentFail;
+        state.total = Math.max(state.total, processed + remaining);
+        render(state);
+        if (data.finished || (!data.processed && remaining === 0)) {
+          finish(state, "");
+          return;
+        }
+        if (!data.processed && data.error) {
+          finish(state, data.error);
+          return;
+        }
+      }
+      finish(state, "Остановлено. Уже ушедшие письма сохранены — можно продолжить позже.");
+    } catch (err) {
+      finish(state, "Сеть или сервер не ответили. Уже ушедшие письма сохранены — нажмите «Отправить» ещё раз.");
+    }
   });
 })();
 </script>

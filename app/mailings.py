@@ -436,14 +436,33 @@ def _add_event(conn, letter_id: int, kind: str, detail: str = "", by_user: str =
     )
 
 
+def _role_rank(role: str) -> int:
+    """Меньше = лучше для адресата письма."""
+    r = (role or "").casefold()
+    if r == "директор" or r.startswith("директор "):
+        return 0
+    if "и.о. директора" in r or "исполняющ" in r and "директор" in r:
+        return 1
+    if r == "руководитель" or "руководитель центра" in r or "руководитель регионального" in r:
+        return 2
+    if "директор" in r:
+        return 3
+    if "руководител" in r:
+        return 4
+    return 50
+
+
 def _contact_for_org(org: dict) -> tuple[str, str, str]:
     people = org.get("people") or []
+    named = [p for p in people if (p.get("full_name") or "").strip()]
     if org.get("kind") == db.KIND_SCHOOL:
-        director = next((p for p in people if p.get("role") == "Директор"), None)
-        coach = next((p for p in people if p.get("role") == "Руководитель"), None)
-        person = director or coach or (people[0] if people else None)
+        director = next((p for p in named if p.get("role") == "Директор"), None)
+        coach = next((p for p in named if p.get("role") == "Руководитель"), None)
+        person = director or coach or (named[0] if named else None) or (people[0] if people else None)
     else:
-        person = people[0] if people else None
+        # центр: лучший по роли среди людей с ФИО
+        named_sorted = sorted(named, key=lambda p: (_role_rank(p.get("role") or ""), p.get("id") or 0))
+        person = (named_sorted[0] if named_sorted else None) or (people[0] if people else None)
     if not person:
         return "", "", ""
     return person.get("full_name") or "", person.get("email") or "", person.get("greeting") or ""
@@ -534,7 +553,7 @@ def _short_addressee_dative(full_name: str, stored_greeting: str = "") -> str:
     return surname
 
 
-def _personal_greeting(full_name: str, stored_greeting: str = "") -> str:
+def _personal_greeting(full_name: str, stored_greeting: str = "", *, kind: str = "") -> str:
     stored = (stored_greeting or "").strip()
     if stored:
         # в письме после обращения обычно запятая
@@ -545,9 +564,25 @@ def _personal_greeting(full_name: str, stored_greeting: str = "") -> str:
         return stored
     address = _name_patronymic(full_name).strip()
     if not address:
+        if kind == db.KIND_CENTER:
+            return "Уважаемый руководитель центра,"
         return "Уважаемые коллеги!"
     word = "Уважаемая" if _is_female_name(full_name, stored_greeting) else "Уважаемый"
     return f"{word} {address},"
+
+
+def _center_role_line(org: dict, school: str) -> str:
+    """Шапка центра: «Директору/Руководителю …», без сырого «Контакт …»."""
+    people = org.get("people") or []
+    named = [p for p in people if (p.get("full_name") or "").strip()]
+    named.sort(key=lambda p: _role_rank(p.get("role") or ""))
+    role = (named[0].get("role") if named else "") or ""
+    if not role and people:
+        role = (people[0].get("role") or "").strip()
+    rank = _role_rank(role)
+    # 0–1 директор / и.о.; 2+ руководитель (и всё остальное по умолчанию)
+    title = "Директору" if rank <= 1 else "Руководителю"
+    return f"{title} {school}".strip() if school else title
 
 
 def build_fields(mailing: dict, org: dict) -> dict:
@@ -557,11 +592,10 @@ def build_fields(mailing: dict, org: dict) -> dict:
     if org.get("kind") == db.KIND_SCHOOL:
         role_line = f"Директору {school}" if school else "Директору"
     else:
-        role = (org.get("people") or [{}])[0].get("role") if org.get("people") else ""
-        role_line = f"{role} {school}".strip() if role else school
+        role_line = _center_role_line(org, school)
     # в шапке — инициалы + фамилия в дательном («М. Г. Машковой»)
     addressee = _short_addressee_dative(person_name, stored_greeting)
-    greeting = _personal_greeting(person_name, stored_greeting)
+    greeting = _personal_greeting(person_name, stored_greeting, kind=org.get("kind") or "")
     city = org.get("city") or ""
     if city and not city.lower().startswith("г"):
         city = f"г. {city}"
@@ -679,12 +713,21 @@ def generate_letters(mailing_id: int, user_name: str = "", only_ids: list[int] |
     else:
         mode = mailing.get("mode") or "html"
     letter_html = mailing.get("letter_html") or ""
-    if mode != "pdf":
-        synced = pdf_letters.sync_letter_chrome(letter_html)
-        if synced != letter_html:
-            update_mailing(mailing_id, letter_html=synced)
-            mailing["letter_html"] = synced
-            letter_html = synced
+    # HTML нужен и в PDF-режиме: длинное {{school}} уходит в HTML-сборку
+    synced = pdf_letters.sync_letter_chrome(letter_html)
+    center_n = sum(1 for row in letters if row.get("org_kind") == db.KIND_CENTER)
+    school_n = sum(1 for row in letters if row.get("org_kind") == db.KIND_SCHOOL)
+    if (
+        center_n
+        and school_n == 0
+        and "направить настоящее письмо" not in (synced or "")
+        and "{{school}}" in (synced or "")
+    ):
+        synced = pdf_letters.CENTER_LETTER_HTML
+    if synced != letter_html:
+        update_mailing(mailing_id, letter_html=synced)
+        mailing["letter_html"] = synced
+        letter_html = synced
     ok = fail = 0
     for row in letters:
         org = graph.get(row["org_id"])

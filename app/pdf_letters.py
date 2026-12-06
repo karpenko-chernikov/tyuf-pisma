@@ -139,7 +139,7 @@ DEFAULT_LETTER_HTML = f"""
 
   <p>
     Всероссийский оргкомитет Открытого Всероссийского турнира юных физиков
-    приглашает команды <b>из{NBSP}{{{{school}}}}</b> принять участие
+    приглашает <b>{{{{school}}}}</b> принять участие
     <b>в{NBSP}XLIX{NBSP}Открытом Всероссийском турнире юных физиков</b>,
     который состоится <b>с{NBSP}15{NBSP}по{NBSP}21{NBSP}марта 2027{NBSP}года</b>
     <b>в{NBSP}Москве</b>.
@@ -190,6 +190,102 @@ DEFAULT_LETTER_HTML = f"""
   <p class="flush">
     Будем благодарны, если Вы направите информацию о{NBSP}турнире
     заинтересованным преподавателям и{NBSP}учащимся.
+  </p>
+  <p>
+    <b>Приложения:</b> 1){NBSP}первое информационное письмо от{NBSP}8{NBSP}октября
+    2026{NBSP}г.; 2){NBSP}задания Российского и{NBSP}Международного ТЮФ 2027{NBSP}г.
+  </p>
+
+  <p class="sign">С{NBSP}уважением,</p>
+  <table class="signers" width="100%">
+    <tr>
+      <td width="50%" valign="top">
+        <b>{CONTACT_NIKITA}</b><br/>
+        Президент Открытого Всероссийского<br/>турнира юных физиков
+      </td>
+      <td width="50%" valign="top">
+        <b>{CONTACT_ALEX}</b><br/>
+        Руководитель методической комиссии
+      </td>
+    </tr>
+  </table>
+</section>
+""".strip()
+
+CENTER_LETTER_HTML = f"""
+<section class="letter">
+  {BRAND_HEADER}
+
+  <table class="head" width="100%">
+    <tr>
+      <td class="head-left" valign="top" style="width:130px;">
+        {{{{city}}}}<br/>
+        {{{{date}}}}
+      </td>
+      <td class="head-right" valign="top">
+        {{{{head_right}}}}
+      </td>
+    </tr>
+  </table>
+
+  <p class="greet">{{{{greeting}}}}</p>
+
+  <p>
+    Всероссийский оргкомитет Открытого Всероссийского турнира юных физиков
+    приглашает <b>{{{{school}}}}</b> принять участие
+    <b>в{NBSP}XLIX{NBSP}Открытом Всероссийском турнире юных физиков</b>,
+    который состоится <b>с{NBSP}15{NBSP}по{NBSP}21{NBSP}марта 2027{NBSP}года</b>
+    <b>в{NBSP}Москве</b>.
+  </p>
+  <p>
+    Турнир <b>открытый</b>: в{NBSP}нём может принять участие любая команда.
+    Отборочные физические бои планируется провести в{NBSP}помещениях
+    <b>СУНЦ{NBSP}МГУ</b>; церемония открытия, финальный физический бой
+    и{NBSP}церемония закрытия — <b>на{NBSP}Физическом факультете МГУ</b>.
+  </p>
+  <p>
+    Турнир юных физиков (<b>ТЮФ</b>) — ежегодное командное состязание школьников
+    старших классов в{NBSP}умении решать сложные исследовательские задачи,
+    убедительно представлять результаты своей работы и{NBSP}отстаивать их
+    в{NBSP}научной дискуссии — физическом бое. Турнир даёт возможность
+    в{NBSP}полной мере проявить творческие способности, решая задания, которых
+    нет в{NBSP}школьных задачниках или на{NBSP}предметных олимпиадах.
+  </p>
+  <p>
+    В{NBSP}команде, включая капитана, обычно участвует 4–5 школьников;
+    команду сопровождает один или два научных руководителя. Участие для{NBSP}команд,
+    прошедших регистрацию, <b>бесплатное</b>. Оргкомитет дополнительно приглашает
+    независимых членов жюри.
+  </p>
+  <p>
+    Просим рассмотреть возможность формирования команды (или нескольких команд)
+    школьников вашего центра и{NBSP}пройти предварительную регистрацию:<br/>
+    <b>https://forms.gle/eGmvdaaVeoZREoPH9</b><br/>
+    Регламент турнира: <b>https://rosypt.ru/rules/</b>
+  </p>
+  <p>
+    Одновременно просим <b>направить настоящее письмо и{NBSP}приложения к{NBSP}нему
+    в{NBSP}школы, лицеи, гимназии и{NBSP}иные общеобразовательные организации
+    вашего региона</b> — чтобы пригласить заинтересованные команды принять участие
+    в{NBSP}турнире. Будем благодарны за{NBSP}содействие в{NBSP}распространении
+    информации среди педагогов и{NBSP}учащихся.
+  </p>
+  <p>
+    Вскоре будет опубликовано второе информационное письмо: в{NBSP}нём мы укажем
+    расписание турнира, варианты размещения команд и{NBSP}другую полезную
+    организационную информацию. Руководители команд, прошедших
+    предрегистрацию, будут получать эти материалы на{NBSP}почту.
+  </p>
+  <p class="flush">
+    На{NBSP}вопросы о{NBSP}регистрации, подготовке и{NBSP}организации поездки ответят:
+  </p>
+  <p class="contact-line">
+    <b>{CONTACT_NIKITA}</b><br/>
+    {PHONE_NIKITA}, {MAIL_NIKITA}
+  </p>
+  <p class="contact-line">
+    <b>{CONTACT_ALEX}</b><br/>
+    {PHONE_ALEX}
   </p>
   <p>
     <b>Приложения:</b> 1){NBSP}первое информационное письмо от{NBSP}8{NBSP}октября
@@ -383,12 +479,18 @@ table.head { margin: 16px 0 14px; }
   font-size: 12pt;
   line-height: 1.55;
 }
-.greet { margin: 0 0 10px; text-align: left; }
-.flush { text-align: left; }
+.greet {
+  margin: 0 0 10px;
+  text-align: left;
+  font-size: 13pt;
+  line-height: 1.38;
+}
+.flush { text-align: left; font-size: 13pt; }
 .contact-line {
   text-align: left;
   margin: 0 0 10px;
   line-height: 1.4;
+  font-size: 13pt;
 }
 .doc-title {
   font-size: 13pt;
@@ -401,8 +503,9 @@ table.head { margin: 16px 0 14px; }
   text-align: center;
   margin: 0 0 10px;
 }
-.sign { margin-top: 14px; text-align: left; }
+.sign { margin-top: 14px; text-align: left; font-size: 13pt; }
 table.signers { margin-top: 8px; }
+table.signers td { font-size: 13pt !important; }
 p { margin: 0 0 8px; text-align: justify; font-size: 13pt; }
 """.strip()
 
@@ -506,6 +609,14 @@ def sync_letter_chrome(html: str) -> str:
         # на всякий случай: если разметка чуть другая
         text = text.replace("{{addressee}}<br/>\n        {{role_line}}<br/>\n        {{address}}<br/>\n        {{email}}", "{{head_right}}")
         text = text.replace("{{addressee}}<br/>{{role_line}}<br/>{{address}}<br/>{{email}}", "{{head_right}}")
+    # «из {{school}}» ломает падеж на длинных названиях центров/школ
+    text = re.sub(
+        r"приглашает(?:\s+команды(?:\s+школьников)?)?\s*"
+        r"(?:<b>\s*)?из(?:&nbsp;|\u00a0|\s)*\{\{\s*school\s*\}\}(?:\s*</b>)?",
+        "приглашает <b>{{school}}</b>",
+        text,
+        flags=re.I,
+    )
     return text
 
 
@@ -571,6 +682,25 @@ def _span_style_at(page: pymupdf.Page, rect: pymupdf.Rect) -> tuple[float, bool]
     return 12.0, False
 
 
+def _block_body_size(block: dict | None, fallback: float = 13.0) -> float:
+    """Кегль обычного текста абзаца (не {{placeholder}} и не сверхмелкий)."""
+    if not block:
+        return fallback
+    sizes: list[float] = []
+    for line in block.get("lines") or []:
+        for span in line.get("spans") or []:
+            raw = (span.get("text") or "").replace("\xa0", " ").strip()
+            if not raw or "{{" in raw or "}}" in raw:
+                continue
+            size = float(span.get("size") or 0)
+            if 11.0 <= size <= 15.0:
+                sizes.append(size)
+    if not sizes:
+        return fallback
+    sizes.sort()
+    return sizes[len(sizes) // 2]
+
+
 def _block_for_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> dict | None:
     mid_x = (rect.x0 + rect.x1) / 2
     mid_y = (rect.y0 + rect.y1) / 2
@@ -610,6 +740,73 @@ def _wrap_line(text: str, font: pymupdf.Font, size: float, width: float) -> list
     return lines
 
 
+def _segment_bold(text: str, bold_chunks: list[str]) -> list[tuple[str, bool]]:
+    """Разбить текст на чередующиеся обычные/жирные фрагменты по bold_chunks."""
+    if not text:
+        return []
+    mask = [False] * len(text)
+    for chunk in sorted((c for c in bold_chunks if c), key=len, reverse=True):
+        start = 0
+        while True:
+            idx = text.find(chunk, start)
+            if idx < 0:
+                break
+            for i in range(idx, idx + len(chunk)):
+                mask[i] = True
+            start = idx + 1
+    segs: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(text):
+        j = i + 1
+        while j < len(text) and mask[j] == mask[i]:
+            j += 1
+        segs.append((text[i:j], mask[i]))
+        i = j
+    return segs
+
+
+def _seg_width(seg: str, bold: bool, font: pymupdf.Font, bold_font: pymupdf.Font, size: float) -> float:
+    use = bold_font if bold else font
+    return use.text_length(seg, fontsize=size)
+
+
+def _wrap_segments(
+    segments: list[tuple[str, bool]],
+    font: pymupdf.Font,
+    bold_font: pymupdf.Font,
+    size: float,
+    width: float,
+) -> list[list[tuple[str, bool]]]:
+    """Перенос по ширине с сохранением жирности (в т.ч. длинных названий)."""
+    lines: list[list[tuple[str, bool]]] = []
+    cur: list[tuple[str, bool]] = []
+    cur_w = 0.0
+
+    def flush():
+        nonlocal cur, cur_w
+        if cur:
+            lines.append(cur)
+        cur = []
+        cur_w = 0.0
+
+    for seg, bold in segments:
+        parts = re.split(r"(\s+)", seg)
+        for part in parts:
+            if not part:
+                continue
+            w = _seg_width(part, bold, font, bold_font, size)
+            if cur and cur_w + w > width and not part.isspace():
+                flush()
+                if part.isspace():
+                    continue
+            if not cur and part.isspace():
+                continue
+            cur.append((part, bold))
+            cur_w += w
+    flush()
+    return lines
+
+
 def _append_mixed(
     tw: pymupdf.TextWriter,
     origin: pymupdf.Point,
@@ -620,32 +817,15 @@ def _append_mixed(
     size: float,
     bold_chunks: list[str],
 ) -> None:
-    """Пишет строку; куски из bold_chunks — жирным."""
+    """Пишет строку; куски из bold_chunks — жирным (в том числе частично на строке)."""
     x = origin.x
     y = origin.y
-    rest = line
-    while rest:
-        hit_at = None
-        hit = ""
-        for chunk in bold_chunks:
-            if not chunk:
-                continue
-            idx = rest.find(chunk)
-            if idx < 0:
-                continue
-            if hit_at is None or idx < hit_at:
-                hit_at = idx
-                hit = chunk
-        if hit_at is None:
-            tw.append(pymupdf.Point(x, y), rest, font=font, fontsize=size)
-            return
-        if hit_at > 0:
-            before = rest[:hit_at]
-            tw.append(pymupdf.Point(x, y), before, font=font, fontsize=size)
-            x += font.text_length(before, fontsize=size)
-        tw.append(pymupdf.Point(x, y), hit, font=bold_font, fontsize=size)
-        x += bold_font.text_length(hit, fontsize=size)
-        rest = rest[hit_at + len(hit) :]
+    for piece, bold in _segment_bold(line, bold_chunks):
+        if not piece:
+            continue
+        use = bold_font if bold else font
+        tw.append(pymupdf.Point(x, y), piece, font=use, fontsize=size)
+        x += use.text_length(piece, fontsize=size)
 
 
 def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
@@ -710,16 +890,38 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                     for other in hits:
                         plain = plain.replace(f"{{{{{other['key']}}}}}", other["value"])
                         plain = plain.replace(f"{{{{ {other['key']} }}}}", other["value"])
+                    # жирность из исходных span'ов блока + значения жирных {{полей}}
+                    bold_chunks: list[str] = []
+                    for line in block.get("lines") or []:
+                        for span in line.get("spans") or []:
+                            span_bold = bool(span.get("flags", 0) & 2**4) or "Bold" in (
+                                span.get("font") or ""
+                            )
+                            if not span_bold:
+                                continue
+                            raw = (span.get("text") or "").replace("\xa0", " ").strip()
+                            if not raw:
+                                continue
+                            filled = raw
+                            for other in hits:
+                                filled = filled.replace(f"{{{{{other['key']}}}}}", other["value"])
+                                filled = filled.replace(f"{{{{ {other['key']} }}}}", other["value"])
+                            filled = filled.strip()
+                            if filled and filled not in bold_chunks:
+                                bold_chunks.append(filled)
+                    for h in hits:
+                        if h.get("bold") and h["value"] and h["value"] not in bold_chunks:
+                            if h["value"] in plain:
+                                bold_chunks.append(h["value"])
+                    # кегль абзаца — как у соседнего обычного текста, не у {{school}}
+                    body_size = _block_body_size(block, hit["size"] or 13.0)
                     para_jobs.append(
                         {
                             "bbox": pymupdf.Rect(block["bbox"]),
                             "text": plain,
-                            "size": hit["size"],
-                            "bold_chunks": [
-                                h["value"]
-                                for h in hits
-                                if h.get("bold") and h["value"] and h["value"] in plain
-                            ],
+                            "size": body_size,
+                            "bold_chunks": bold_chunks,
+                            "safe_bottom": hit["safe_bottom"],
                         }
                     )
                 else:
@@ -728,31 +930,40 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                     simple_jobs.append(hit)
 
             for job in para_jobs:
-                page.add_redact_annot(job["bbox"] + (-1.0, -1.0, 1.0, 1.0), fill=(1, 1, 1))
+                # расширяем redaction вниз, если длинное название даёт больше строк
+                size0 = job["size"]
+                leading0 = size0 * 1.38
+                segs0 = _segment_bold(job["text"], job["bold_chunks"])
+                wrapped0 = _wrap_segments(segs0, font, bold_font, size0, job["bbox"].width)
+                need_h = max(job["bbox"].height, len(wrapped0) * leading0 + size0 * 0.35)
+                bottom = min(job["safe_bottom"], job["bbox"].y0 + need_h)
+                expand = pymupdf.Rect(job["bbox"].x0 - 1, job["bbox"].y0 - 1, job["bbox"].x1 + 1, bottom + 1)
+                job["write_bbox"] = pymupdf.Rect(job["bbox"].x0, job["bbox"].y0, job["bbox"].x1, bottom)
+                page.add_redact_annot(expand, fill=(1, 1, 1))
             for job in simple_jobs:
                 page.add_redact_annot(job["rect"], fill=(1, 1, 1))
             page.apply_redactions(images=0)
 
             tw = pymupdf.TextWriter(page.rect)
             for job in para_jobs:
+                # не уменьшаем кегль абзаца — иначе первый абзац с {{school}} мельче остальных
                 size = job["size"]
                 leading = size * 1.38
-                lines = _wrap_line(job["text"], font, size, job["bbox"].width)
-                while len(lines) * leading > job["bbox"].height + size * 0.8 and size > 10.5:
-                    size -= 0.25
-                    leading = size * 1.35
-                    lines = _wrap_line(job["text"], font, size, job["bbox"].width)
-                y = job["bbox"].y0 + size * 0.8
-                for i, line in enumerate(lines):
-                    _append_mixed(
-                        tw,
-                        pymupdf.Point(job["bbox"].x0, y + i * leading),
-                        line,
-                        font=font,
-                        bold_font=bold_font,
-                        size=size,
-                        bold_chunks=job["bold_chunks"],
-                    )
+                segs = _segment_bold(job["text"], job["bold_chunks"])
+                box = job.get("write_bbox") or job["bbox"]
+                wrapped = _wrap_segments(segs, font, bold_font, size, box.width)
+                y = box.y0 + size * 0.8
+                for i, line_segs in enumerate(wrapped):
+                    x = box.x0
+                    baseline = y + i * leading
+                    if baseline > job["safe_bottom"] - 0.5:
+                        break
+                    for piece, bold in line_segs:
+                        if not piece:
+                            continue
+                        use = bold_font if bold else font
+                        tw.append(pymupdf.Point(x, baseline), piece, font=use, fontsize=size)
+                        x += use.text_length(piece, fontsize=size)
             for job in simple_jobs:
                 use_font = bold_font if job["bold"] else font
                 size = min(job["size"], 11.0) if "\n" in job["value"] else job["size"]
@@ -1009,7 +1220,8 @@ def build_letter_pdf(
     Возвращает {ok, missing, path}.
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
-    # PDF-подстановка не умеет раздвигать абзац — для {{school}} в тексте всегда HTML
+    # PDF-подстановка плохо держит длинное {{school}} в абзаце — для длинных названий
+    # собираем письмо из HTML (если он есть), приложения берём из PDF-шаблона.
     html_body = (html_template or "").strip() or DEFAULT_LETTER_HTML
     effective_annex = annex_pdf if annex_pdf and annex_pdf.exists() else None
     # Многостраничный «шаблон.pdf» часто = письмо + инфо + задания.
@@ -1026,6 +1238,17 @@ def build_letter_pdf(
             effective_annex = scraped_annex
         else:
             scraped_annex = None
+
+    # PDF-подстановка сжимала кегль первого абзаца под длинное {{school}}.
+    # Для заметно длинных названий сразу HTML — единый 13pt по всему письму.
+    school_len = len(str((data or {}).get("school") or ""))
+    if (
+        mode == "pdf"
+        and data is not None
+        and school_len >= 36
+        and "{{school}}" in html_body
+    ):
+        mode = "html"
 
     # PDF-режим: только загруженный PDF. Раньше из‑за {{school}} в старом HTML
     # тихий откат на html подставлял прошлый макет поверх нового шаблона.

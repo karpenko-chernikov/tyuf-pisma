@@ -8,12 +8,18 @@ import os
 import re
 import smtplib
 import ssl
+import time
 from email.message import EmailMessage
 from email.utils import formataddr
 from pathlib import Path
 
 from app import db
 from app import mailings
+
+# Пауза между письмами — меньше шансов упереться в лимит SMTP/провайдера.
+DEFAULT_SEND_PAUSE = 1.0
+# Сколько писем за один HTTP-запрос (прокси обычно рвёт длинные запросы).
+DEFAULT_BATCH_SIZE = 5
 
 DEFAULT_EMAIL_SUBJECT = "Приглашение на Открытый Всероссийский ТЮФ — {{school}}"
 
@@ -220,7 +226,8 @@ def test_account(account_id: int) -> dict:
     return {"ok": True, "error": ""}
 
 
-def _smtp_login(account: dict):
+def _smtp_connect(account: dict):
+    """Открыть SMTP и залогиниться. Вызывающий закрывает через quit()."""
     host = account["smtp_host"]
     port = int(account["smtp_port"])
     user = account.get("username") or account["email"]
@@ -228,20 +235,32 @@ def _smtp_login(account: dict):
     security = account.get("security") or "starttls"
     context = ssl.create_default_context()
     if security == "ssl":
-        smtp = smtplib.SMTP_SSL(host, port, timeout=45, context=context)
+        smtp = smtplib.SMTP_SSL(host, port, timeout=60, context=context)
     else:
-        smtp = smtplib.SMTP(host, port, timeout=45)
+        smtp = smtplib.SMTP(host, port, timeout=60)
         smtp.ehlo()
         if security == "starttls":
             smtp.starttls(context=context)
             smtp.ehlo()
+    smtp.login(user, password)
+    return smtp
+
+
+def _smtp_close(smtp) -> None:
+    if not smtp:
+        return
     try:
-        smtp.login(user, password)
-    finally:
+        smtp.quit()
+    except Exception:
         try:
-            smtp.quit()
+            smtp.close()
         except Exception:
             pass
+
+
+def _smtp_login(account: dict):
+    smtp = _smtp_connect(account)
+    _smtp_close(smtp)
 
 
 def _build_message(
@@ -269,25 +288,16 @@ def _build_message(
     return msg
 
 
-def _send_via_smtp(account: dict, msg: EmailMessage) -> None:
-    host = account["smtp_host"]
-    port = int(account["smtp_port"])
-    user = account.get("username") or account["email"]
-    password = account.get("password") or ""
-    security = account.get("security") or "starttls"
-    context = ssl.create_default_context()
-    if security == "ssl":
-        with smtplib.SMTP_SSL(host, port, timeout=60, context=context) as smtp:
-            smtp.login(user, password)
-            smtp.send_message(msg)
-        return
-    with smtplib.SMTP(host, port, timeout=60) as smtp:
-        smtp.ehlo()
-        if security == "starttls":
-            smtp.starttls(context=context)
-            smtp.ehlo()
-        smtp.login(user, password)
+def _send_via_smtp(account: dict, msg: EmailMessage, smtp=None) -> None:
+    """Отправить сообщение. Если smtp передан — использовать его (не закрывать)."""
+    if smtp is not None:
         smtp.send_message(msg)
+        return
+    conn = _smtp_connect(account)
+    try:
+        conn.send_message(msg)
+    finally:
+        _smtp_close(conn)
 
 
 def compose_for_letter(mailing: dict, letter: dict) -> dict:
@@ -319,29 +329,41 @@ def compose_for_letter(mailing: dict, letter: dict) -> dict:
     }
 
 
-def send_letter(letter_id: int, user_name: str = "", *, account_id: int | None = None) -> dict:
+def send_letter(
+    letter_id: int,
+    user_name: str = "",
+    *,
+    account_id: int | None = None,
+    account: dict | None = None,
+    smtp=None,
+) -> dict:
     letter = mailings.get_letter(letter_id)
     if not letter:
-        return {"ok": False, "error": "Письмо не найдено"}
+        return {"ok": False, "error": "Письмо не найдено", "reconnect": False}
     mailing = mailings.get_mailing(letter["mailing_id"])
     if not mailing:
-        return {"ok": False, "error": "Рассылка не найдена"}
-    aid = account_id or int(mailing.get("email_account_id") or 0)
-    if not aid:
-        return {"ok": False, "error": "Выберите ящик «От кого» в настройках отправки"}
-    account = get_account(aid, with_password=True)
+        return {"ok": False, "error": "Рассылка не найдена", "reconnect": False}
+    if account is None:
+        aid = account_id or int(mailing.get("email_account_id") or 0)
+        if not aid:
+            return {
+                "ok": False,
+                "error": "Выберите ящик «От кого» в настройках отправки",
+                "reconnect": False,
+            }
+        account = get_account(aid, with_password=True)
     if not account:
-        return {"ok": False, "error": "Ящик не найден — добавьте в Кабинете"}
+        return {"ok": False, "error": "Ящик не найден — добавьте в Кабинете", "reconnect": False}
     if not account.get("password"):
-        return {"ok": False, "error": "У ящика нет пароля"}
+        return {"ok": False, "error": "У ящика нет пароля", "reconnect": False}
     draft = compose_for_letter(mailing, letter)
     to_addr = draft["to"]
     if not to_addr or "@" not in to_addr:
-        return {"ok": False, "error": "У получателя нет почты"}
+        return {"ok": False, "error": "У получателя нет почты", "reconnect": False}
     attachments: list[tuple[str, bytes]] = []
     if draft["attach"]:
         if not draft["pdf_path"]:
-            return {"ok": False, "error": "Нет PDF — сначала соберите письма"}
+            return {"ok": False, "error": "Нет PDF — сначала соберите письма", "reconnect": False}
         path: Path = draft["pdf_path"]
         safe = "".join(
             ch if ch.isalnum() or ch in " ._-" else "_"
@@ -356,7 +378,7 @@ def send_letter(letter_id: int, user_name: str = "", *, account_id: int | None =
             body=draft["body"],
             attachments=attachments,
         )
-        _send_via_smtp(account, msg)
+        _send_via_smtp(account, msg, smtp=smtp)
     except Exception as exc:
         detail = f"Ошибка отправки: {exc}"
         with db.connect() as conn:
@@ -372,39 +394,19 @@ def send_letter(letter_id: int, user_name: str = "", *, account_id: int | None =
             href=f"/mailings/{mailing['id']}/letters/{letter_id}",
             ref_id=letter_id,
         )
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": str(exc), "reconnect": True}
 
     note = f"Отправлено с {account['email']} → {to_addr}"
     mailings.mark_sent(letter_id, user_name, note)
-    return {"ok": True, "error": "", "to": to_addr}
+    return {"ok": True, "error": "", "to": to_addr, "reconnect": False}
 
 
-def send_mailing(
-    mailing_id: int,
-    user_name: str = "",
-    *,
-    skip_sent: bool = True,
-) -> dict:
-    """Шлёт только «к отправке» и «не ушло». Уже отправленные не трогает."""
-    mailing = mailings.get_mailing(mailing_id)
-    empty = {
-        "ok": 0,
-        "fail": 0,
-        "skip_sent": 0,
-        "skip_no_mail": 0,
-        "skip_no_pdf": 0,
-        "skip_other": 0,
-        "error": "",
-    }
-    if not mailing:
-        return {**empty, "error": "Рассылка не найдена"}
-    if not int(mailing.get("email_account_id") or 0):
-        return {**empty, "error": "Сначала выберите ящик и сохраните настройки отправки"}
-    ok = fail = 0
+def _queue_for_mailing(mailing: dict, *, skip_sent: bool = True) -> tuple[list[dict], dict]:
+    """Очередь к отправке + счётчики пропусков."""
     skip_already = skip_no_mail = skip_no_pdf = skip_other = 0
-    errors: list[str] = []
+    queue: list[dict] = []
     need_attach = int(mailing.get("email_attach") or 0) == 1
-    for row in mailings.letters_for(mailing_id):
+    for row in mailings.letters_for(mailing["id"]):
         status = row.get("status") or "new"
         if skip_sent and status in mailings.DONE_STATUSES:
             skip_already += 1
@@ -419,32 +421,234 @@ def send_mailing(
             skip_no_mail += 1
             continue
         if status not in mailings.SENDABLE_STATUSES and status not in {"ready", "failed"}:
-            # на всякий случай чужие статусы не шлём молча
             skip_other += 1
             continue
-        result = send_letter(row["id"], user_name)
-        if result.get("ok"):
-            ok += 1
-        else:
-            fail += 1
-            if len(errors) < 5:
-                errors.append(f"{row.get('org_name')}: {result.get('error')}")
-    db.log_activity(
-        by_user=user_name,
-        kind="mailing_send",
-        detail=(
-            f"«{mailing.get('title') or mailing_id}» · сейчас ушло {ok}, не ушло {fail}, "
-            f"уже были отправлены {skip_already}, без PDF {skip_no_pdf}, без почты {skip_no_mail}"
-        ),
-        href=f"/mailings/{mailing_id}",
-        ref_id=mailing_id,
-    )
-    return {
-        "ok": ok,
-        "fail": fail,
+        queue.append(row)
+    skips = {
         "skip_sent": skip_already,
         "skip_no_mail": skip_no_mail,
         "skip_no_pdf": skip_no_pdf,
         "skip_other": skip_other,
+    }
+    return queue, skips
+
+
+def mailing_status_counts(mailing_id: int) -> dict:
+    counts = {"new": 0, "ready": 0, "failed": 0, "done": 0, "error": 0, "total": 0}
+    for row in mailings.letters_for(mailing_id):
+        status = row.get("status") or "new"
+        counts["total"] += 1
+        if status in mailings.DONE_STATUSES:
+            counts["done"] += 1
+        elif status in counts:
+            counts[status] += 1
+        else:
+            counts["error"] += 1
+    counts["sendable"] = counts["ready"] + counts["failed"]
+    return counts
+
+
+def send_mailing_batch(
+    mailing_id: int,
+    user_name: str = "",
+    *,
+    limit: int = DEFAULT_BATCH_SIZE,
+    pause_sec: float = DEFAULT_SEND_PAUSE,
+    skip_sent: bool = True,
+) -> dict:
+    """Отправить до limit писем за один заход. Повторный вызов продолжает очередь."""
+    mailing = mailings.get_mailing(mailing_id)
+    empty = {
+        "ok": 0,
+        "fail": 0,
+        "processed": 0,
+        "remaining": 0,
+        "finished": True,
+        "skip_sent": 0,
+        "skip_no_mail": 0,
+        "skip_no_pdf": 0,
+        "skip_other": 0,
+        "error": "",
+        "errors": [],
+        "last_org": "",
+        "status_counts": {},
+    }
+    if not mailing:
+        return {**empty, "error": "Рассылка не найдена"}
+    if not int(mailing.get("email_account_id") or 0):
+        return {
+            **empty,
+            "error": "Сначала выберите ящик и сохраните настройки отправки",
+            "finished": False,
+        }
+    try:
+        limit = max(1, min(int(limit or DEFAULT_BATCH_SIZE), 20))
+    except (TypeError, ValueError):
+        limit = DEFAULT_BATCH_SIZE
+    try:
+        pause_sec = max(0.0, float(pause_sec if pause_sec is not None else DEFAULT_SEND_PAUSE))
+    except (TypeError, ValueError):
+        pause_sec = DEFAULT_SEND_PAUSE
+
+    queue, skips = _queue_for_mailing(mailing, skip_sent=skip_sent)
+    empty.update(skips)
+    empty["status_counts"] = mailing_status_counts(mailing_id)
+    if not queue:
+        empty["finished"] = True
+        empty["remaining"] = 0
+        return empty
+
+    account = get_account(int(mailing["email_account_id"]), with_password=True)
+    if not account or not account.get("password"):
+        return {**empty, "error": "Ящик не найден или нет пароля", "finished": False}
+
+    batch = queue[:limit]
+    ok = fail = 0
+    errors: list[str] = []
+    last_org = ""
+    smtp = None
+    try:
+        smtp = _smtp_connect(account)
+    except Exception as exc:
+        return {
+            **empty,
+            "error": f"Не удалось войти в SMTP: {exc}",
+            "finished": False,
+            "remaining": len(queue),
+        }
+
+    try:
+        for idx, row in enumerate(batch):
+            if idx > 0 and pause_sec > 0:
+                time.sleep(pause_sec)
+            last_org = row.get("org_name") or ""
+            result = send_letter(
+                row["id"],
+                user_name,
+                account=account,
+                smtp=smtp,
+            )
+            if result.get("ok"):
+                ok += 1
+                continue
+            fail += 1
+            if len(errors) < 5:
+                errors.append(f"{last_org}: {result.get('error')}")
+            if result.get("reconnect"):
+                _smtp_close(smtp)
+                smtp = None
+                try:
+                    time.sleep(min(2.0, pause_sec + 0.5))
+                    smtp = _smtp_connect(account)
+                except Exception as exc:
+                    errors.append(f"Повторный вход в SMTP не удался: {exc}")
+                    # оставшиеся в этой пачке тоже не уйдут без соединения
+                    for left in batch[idx + 1 :]:
+                        fail += 1
+                        if len(errors) < 5:
+                            errors.append(f"{left.get('org_name')}: нет SMTP-соединения")
+                    break
+    finally:
+        _smtp_close(smtp)
+
+    remaining_queue, _ = _queue_for_mailing(mailing, skip_sent=skip_sent)
+    remaining = len(remaining_queue)
+    finished = remaining == 0
+    counts = mailing_status_counts(mailing_id)
+    if ok or fail:
+        db.log_activity(
+            by_user=user_name,
+            kind="mailing_send",
+            detail=(
+                f"«{mailing.get('title') or mailing_id}» · пачка +{ok}/−{fail}, "
+                f"осталось {remaining}"
+            ),
+            href=f"/mailings/{mailing_id}",
+            ref_id=mailing_id,
+        )
+    return {
+        "ok": ok,
+        "fail": fail,
+        "processed": ok + fail,
+        "remaining": remaining,
+        "finished": finished,
+        "skip_sent": skips["skip_sent"],
+        "skip_no_mail": skips["skip_no_mail"],
+        "skip_no_pdf": skips["skip_no_pdf"],
+        "skip_other": skips["skip_other"],
         "error": "; ".join(errors),
+        "errors": errors,
+        "last_org": last_org,
+        "status_counts": counts,
+    }
+
+
+def send_mailing(
+    mailing_id: int,
+    user_name: str = "",
+    *,
+    skip_sent: bool = True,
+) -> dict:
+    """Совместимость: шлёт всё пачками с одним SMTP на пачку (не одним гигантским запросом снаружи)."""
+    mailing = mailings.get_mailing(mailing_id)
+    empty = {
+        "ok": 0,
+        "fail": 0,
+        "skip_sent": 0,
+        "skip_no_mail": 0,
+        "skip_no_pdf": 0,
+        "skip_other": 0,
+        "error": "",
+    }
+    if not mailing:
+        return {**empty, "error": "Рассылка не найдена"}
+    if not int(mailing.get("email_account_id") or 0):
+        return {**empty, "error": "Сначала выберите ящик и сохраните настройки отправки"}
+
+    total_ok = total_fail = 0
+    skips = None
+    errors: list[str] = []
+    # защита от бесконечного цикла
+    for _ in range(500):
+        batch = send_mailing_batch(
+            mailing_id,
+            user_name,
+            limit=DEFAULT_BATCH_SIZE,
+            pause_sec=DEFAULT_SEND_PAUSE,
+            skip_sent=skip_sent,
+        )
+        if batch.get("error") and not batch.get("processed"):
+            if skips is None:
+                return {
+                    **empty,
+                    "error": batch["error"],
+                    "skip_sent": batch.get("skip_sent", 0),
+                    "skip_no_mail": batch.get("skip_no_mail", 0),
+                    "skip_no_pdf": batch.get("skip_no_pdf", 0),
+                    "skip_other": batch.get("skip_other", 0),
+                }
+            break
+        total_ok += int(batch.get("ok") or 0)
+        total_fail += int(batch.get("fail") or 0)
+        skips = {
+            "skip_sent": batch.get("skip_sent", 0),
+            "skip_no_mail": batch.get("skip_no_mail", 0),
+            "skip_no_pdf": batch.get("skip_no_pdf", 0),
+            "skip_other": batch.get("skip_other", 0),
+        }
+        if batch.get("error"):
+            errors.append(batch["error"])
+        if batch.get("finished"):
+            break
+        if not batch.get("processed"):
+            break
+
+    return {
+        "ok": total_ok,
+        "fail": total_fail,
+        "skip_sent": (skips or {}).get("skip_sent", 0),
+        "skip_no_mail": (skips or {}).get("skip_no_mail", 0),
+        "skip_no_pdf": (skips or {}).get("skip_no_pdf", 0),
+        "skip_other": (skips or {}).get("skip_other", 0),
+        "error": "; ".join(errors[:3]),
     }

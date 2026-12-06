@@ -217,6 +217,24 @@ button.text:hover { background: var(--brand-soft); color: var(--brand); }
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+/* статусы рассылки — одной строкой, без разрыва «к отпр / авке» */
+.chip.status-new,
+.chip.status-ready,
+.chip.status-sent,
+.chip.status-failed,
+.chip.status-replied,
+.chip.status-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  max-width: none;
+  min-width: max-content;
+  padding: 4px 12px;
+  line-height: 1.2;
+}
 .legend .chip { padding: 6px 12px; }
 .tone-0 { --chip: #f6e3b4; --chip-ink: #6a3e0c; }
 .tone-1 { --chip: #cfe3f8; --chip-ink: #143864; }
@@ -768,9 +786,19 @@ button.text.danger:hover { color: #8b1e1e; }
 }
 .mail-sheet tbody td {
   line-height: 1.4;
+  vertical-align: middle;
 }
 .mail-sheet .name {
   font-size: 16px;
+}
+/* колонка статуса — не сжимать чип до круга */
+.mail-sheet th:nth-child(4),
+.mail-sheet td:nth-child(4) {
+  width: 1%;
+  white-space: nowrap;
+}
+.mail-sheet td:nth-child(4) .chip {
+  display: inline-block;
 }
 .mail-sheet .name a { color: inherit; text-decoration: none; }
 .mail-sheet .name a:hover { color: var(--brand); }
@@ -874,6 +902,38 @@ button.text.danger:hover { color: #8b1e1e; }
 }
 .send-report p { margin: 0 0 8px; }
 .send-report ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.send-progress {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #f7faf8;
+}
+.send-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.send-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e2ebe6;
+  overflow: hidden;
+}
+.send-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: var(--brand, #1f6b4a);
+  transition: width 0.25s ease;
+}
+.send-progress-meta {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.send-progress .quiet { margin: 6px 0 0; }
 .letter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);

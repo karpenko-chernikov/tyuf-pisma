@@ -1119,6 +1119,7 @@ async def mailing_email_settings(request: Request, mailing_id: int):
 
 @app.post("/mailings/{mailing_id}/send")
 def mailing_send_all(request: Request, mailing_id: int):
+    """Старый полный прогон (fallback). В UI — пачечная отправка через /send-batch."""
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
@@ -1134,6 +1135,51 @@ def mailing_send_all(request: Request, mailing_id: int):
         f"{result.get('skip_sent', 0)}-{result.get('skip_no_mail', 0)}-"
         f"{result.get('skip_no_pdf', 0)}-{result.get('skip_other', 0)}",
         status_code=303,
+    )
+
+
+@app.post("/mailings/{mailing_id}/send-batch")
+async def mailing_send_batch(request: Request, mailing_id: int):
+    """Пачка писем для прогресс-бара: коротко, с паузой и одним SMTP на пачку."""
+    user = current_user(request)
+    if user is None:
+        return JSONResponse({"ok": 0, "fail": 0, "error": "Нужен вход", "finished": True}, status_code=401)
+    mailing = mailings.get_mailing(mailing_id)
+    if not mailing:
+        return JSONResponse({"ok": 0, "fail": 0, "error": "Рассылка не найдена", "finished": True}, status_code=404)
+    limit = outbound.DEFAULT_BATCH_SIZE
+    pause = outbound.DEFAULT_SEND_PAUSE
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            if body.get("limit") is not None:
+                limit = body["limit"]
+            if body.get("pause") is not None:
+                pause = body["pause"]
+    except Exception:
+        pass
+    result = outbound.send_mailing_batch(
+        mailing_id,
+        user.get("name") or "",
+        limit=limit,
+        pause_sec=pause,
+    )
+    return JSONResponse(result)
+
+
+@app.get("/mailings/{mailing_id}/send-status")
+def mailing_send_status(request: Request, mailing_id: int):
+    if current_user(request) is None:
+        return JSONResponse({"error": "Нужен вход"}, status_code=401)
+    if not mailings.get_mailing(mailing_id):
+        return JSONResponse({"error": "Рассылка не найдена"}, status_code=404)
+    counts = outbound.mailing_status_counts(mailing_id)
+    return JSONResponse(
+        {
+            "status_counts": counts,
+            "remaining": counts.get("sendable", 0),
+            "finished": counts.get("sendable", 0) == 0,
+        }
     )
 
 
@@ -1245,16 +1291,14 @@ def mailing_letter_pdf(request: Request, mailing_id: int, letter_id: int):
     path = mailings.letter_pdf_path(mailing_id, letter_id)
     if not path.exists():
         return RedirectResponse(f"/mailings/{mailing_id}/letters/{letter_id}", status_code=303)
-    # inline — иначе браузер скачивает файл и iframe «Просмотр» остаётся пустым
+    # inline без filename — иначе Chrome/Safari часто скачивают вместо просмотра
     # Cache-Control: без кэша, иначе после пересборки в iframe виден старый PDF
-    resp = FileResponse(
-        path,
-        media_type="application/pdf",
-        filename=path.name,
-        content_disposition_type="inline",
-    )
+    data = path.read_bytes()
+    resp = Response(content=data, media_type="application/pdf")
+    resp.headers["Content-Disposition"] = "inline"
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     resp.headers["Pragma"] = "no-cache"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
 
 
