@@ -364,15 +364,7 @@
                 </div>
                 {% else %}<span class="dash">—</span>{% endif %}
               </td>
-              <td class="mailings">
-                {% if row.mailings %}
-                <div class="tag-row">
-                  {% for item in row.mailings %}
-                  <span class="chip mailing-chip">{{ item.title }}</span>
-                  {% endfor %}
-                </div>
-                {% else %}<span class="dash">—</span>{% endif %}
-              </td>
+              <td class="mailings">{% with mailings=row.mailings, linked=false %}{% include "_mailings_cell.html" %}{% endwith %}</td>
               <td>{{ row.city or "—" }}</td>
               <td><span class="chip">{{ row.place_label }}</span></td>
               <td>

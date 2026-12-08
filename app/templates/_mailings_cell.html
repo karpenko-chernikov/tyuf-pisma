@@ -1,0 +1,15 @@
+{# mailings: list[{id,title}], linked: bool — компактный счётчик, список по клику #}
+{% if mailings %}
+<details class="mail-mark">
+  <summary title="{% for item in mailings %}{{ item.title }}{% if not loop.last %} · {% endif %}{% endfor %}">{{ mailings|length }}</summary>
+  <div class="mail-mark-list" role="list">
+    {% for item in mailings %}
+    {% if linked %}
+    <a role="listitem" href="/mailings/{{ item.id }}">{{ item.title }}</a>
+    {% else %}
+    <span role="listitem">{{ item.title }}</span>
+    {% endif %}
+    {% endfor %}
+  </div>
+</details>
+{% endif %}

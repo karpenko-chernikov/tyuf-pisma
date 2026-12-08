@@ -130,6 +130,73 @@ a.chip.mailing-chip,
 a.chip.mailing-chip:hover {
   filter: brightness(0.97);
 }
+/* компактный счётчик рассылок в таблице */
+.mail-mark {
+  position: relative;
+  display: inline-block;
+  margin: 0;
+}
+.mail-mark > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e8eef8;
+  color: #2a4a7a;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  user-select: none;
+}
+.mail-mark > summary::-webkit-details-marker { display: none; }
+.mail-mark[open] > summary {
+  background: #2a4a7a;
+  color: #fff;
+}
+.mail-mark-list {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 12rem;
+  max-width: 18rem;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(20, 40, 30, 0.12);
+}
+.mail-mark-list a,
+.mail-mark-list span {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: normal;
+}
+.mail-mark-list a:hover {
+  background: var(--wash);
+  color: var(--brand);
+}
+table.book-table th[data-col="mailings"],
+table.book-table td[data-col="mailings"] {
+  min-width: 5.5rem;
+  width: 5.5rem;
+  max-width: 7rem;
+}
 .tag-fieldset {
   margin: 0;
   padding: 0;
@@ -828,27 +895,27 @@ button.text.danger:hover { color: #8b1e1e; }
   margin-top: 0;
   flex-wrap: nowrap;
 }
-.mail-sheet.pick td.goal .chip,
-.mail-sheet.pick td.mailings .chip {
+.mail-sheet.pick td.goal .chip {
   display: inline-flex;
   white-space: nowrap;
 }
 .mail-sheet.pick th.mailings,
 .mail-sheet.pick td.mailings {
   width: 1%;
-  min-width: 10rem;
+  min-width: 5.5rem;
+  max-width: 7.5rem;
   white-space: nowrap;
   vertical-align: middle;
 }
 .mail-sheet.pick th.mailings select.col-filter {
-  min-width: 9.5rem;
+  min-width: 5rem;
+  max-width: 7rem;
   width: auto;
 }
-.mail-sheet.pick td.mailings .tag-row {
-  margin-top: 0;
-  flex-wrap: nowrap;
+.mail-sheet.pick col.c-mailings { width: 6.5rem; }
+.mail-sheet.pick td.mailings .mail-mark {
+  vertical-align: middle;
 }
-.mail-sheet.pick col.c-mailings { width: 11rem; }
 .mail-sheet .name a { color: inherit; text-decoration: none; }
 .mail-sheet .name a:hover { color: var(--brand); }
 .mail-sheet col.c-check { width: 44px; }

@@ -125,15 +125,7 @@
           </div>
           {% else %}<span class="quiet">—</span>{% endif %}
         </td>
-        <td data-col="mailings">
-          {% if row.mailings %}
-          <div class="tag-row">
-            {% for item in row.mailings %}
-            <a class="chip mailing-chip" href="/mailings/{{ item.id }}">{{ item.title }}</a>
-            {% endfor %}
-          </div>
-          {% else %}<span class="quiet">—</span>{% endif %}
-        </td>
+        <td data-col="mailings">{% with mailings=row.mailings, linked=true %}{% include "_mailings_cell.html" %}{% endwith %}</td>
         <td data-col="letter">{{ cell(row.id, 'letter_name', row.letter_name, placeholder='для письма') }}</td>
         <td data-col="address">{{ cell(row.id, 'address', row.address, placeholder='адрес') }}</td>
         <td data-col="city">{{ cell(row.id, 'city', row.city) }}</td>
@@ -191,15 +183,7 @@
         <td class="name" data-col="name">
           <a class="org-link" href="/orgs/{{ row.id }}">{{ row.name or "—" }}</a>
         </td>
-        <td data-col="mailings">
-          {% if row.mailings %}
-          <div class="tag-row">
-            {% for item in row.mailings %}
-            <a class="chip mailing-chip" href="/mailings/{{ item.id }}">{{ item.title }}</a>
-            {% endfor %}
-          </div>
-          {% else %}<span class="quiet">—</span>{% endif %}
-        </td>
+        <td data-col="mailings">{% with mailings=row.mailings, linked=true %}{% include "_mailings_cell.html" %}{% endwith %}</td>
         <td data-col="letter">{{ cell(row.id, 'letter_name', row.letter_name, placeholder='для письма') }}</td>
         <td data-col="coverage">{{ cell(row.id, 'coverage', row.coverage, placeholder='охват') }}</td>
         <td data-col="address">{{ cell(row.id, 'address', row.address, placeholder='адрес') }}</td>
