@@ -284,6 +284,7 @@
       <input type="hidden" name="kind" value="{{ kind }}">
       {% if place %}<input type="hidden" name="place" value="{{ place }}">{% endif %}
       <input name="q" id="q" value="{{ q }}" placeholder="Школа, город, команда или фамилия…" aria-label="Найти" autocomplete="off" spellcheck="false">
+      {% if kind != "school" %}
       <label class="tag-filter">
         <span class="sr-only">Цель</span>
         <select class="col-filter" name="tag" aria-label="Фильтр по цели" onchange="this.form.requestSubmit()">
@@ -292,6 +293,7 @@
           {% endfor %}
         </select>
       </label>
+      {% endif %}
       <button class="find-go" type="submit">Найти</button>
       {% if q %}<a class="find-clear" href="{{ clear_q_href }}" aria-label="Сбросить поиск">Сбросить</a>{% endif %}
       <span class="count">{{ count_label }}</span>
@@ -309,12 +311,20 @@
         {% if kind == "school" %}
         <table aria-label="Школы для рассылки">
           <colgroup>
-            <col class="c-check"><col class="c-name"><col class="c-city"><col class="c-region"><col class="c-teams"><col class="c-person"><col class="c-mail">
+            <col class="c-check"><col class="c-name"><col class="c-goal"><col class="c-city"><col class="c-region"><col class="c-teams"><col class="c-person"><col class="c-mail">
           </colgroup>
           <thead>
             <tr>
               <th class="check"><input type="checkbox" id="all" onclick="document.querySelectorAll('.pick-one').forEach(c=>c.checked=this.checked)" aria-label="Выбрать все"></th>
               <th>Школа</th>
+              <th class="th-filter">
+                <span class="th-label">Цель</span>
+                <select class="col-filter" name="tag" form="find" aria-label="Фильтр по цели" onchange="document.getElementById('find').requestSubmit()">
+                  {% for item in tag_filters %}
+                  <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+                  {% endfor %}
+                </select>
+              </th>
               <th>Город</th>
               <th>Регион</th>
               <th class="th-filter">
@@ -335,14 +345,16 @@
               <td class="check"><input class="pick-one" type="checkbox" name="org_id" value="{{ row.id }}"></td>
               <td class="name">
                 {{ row.name or (row.teams[0].name if row.teams else "—") }}
+                {% if row.address %}<span class="addr">{{ row.address }}</span>{% endif %}
+              </td>
+              <td>
                 {% if row.tags %}
                 <div class="tag-row">
                   {% for item in row.tags %}
                   <span class="chip tag-chip">{{ item }}</span>
                   {% endfor %}
                 </div>
-                {% endif %}
-                {% if row.address %}<span class="addr">{{ row.address }}</span>{% endif %}
+                {% else %}<span class="dash">—</span>{% endif %}
               </td>
               <td>{{ row.city or "—" }}</td>
               <td><span class="chip">{{ row.place_label }}</span></td>

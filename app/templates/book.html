@@ -22,6 +22,7 @@
     <input type="hidden" name="kind" value="{{ kind }}">
     {% if place %}<input type="hidden" name="place" value="{{ place }}">{% endif %}
     <input name="q" id="q" value="{{ q }}" placeholder="Школа, город, команда или фамилия…" aria-label="Найти" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    {% if kind != "school" %}
     <label class="tag-filter">
       <span class="sr-only">Цель</span>
       <select class="col-filter" name="tag" aria-label="Фильтр по цели" onchange="this.form.requestSubmit()">
@@ -30,6 +31,7 @@
         {% endfor %}
       </select>
     </label>
+    {% endif %}
     <button class="find-go" type="submit">Найти</button>
     {% if q %}<a class="find-clear" href="{{ clear_q_href }}" aria-label="Сбросить поиск">Сбросить</a>{% endif %}
   </form>
@@ -71,7 +73,14 @@
     <thead>
       <tr>
         <th data-col="name">Школа</th>
-        <th data-col="goal">Цель</th>
+        <th data-col="goal" class="th-filter">
+          <span class="th-label">Цель</span>
+          <select class="col-filter" name="tag" form="find" aria-label="Фильтр по цели" onchange="document.getElementById('find').requestSubmit()">
+            {% for item in tag_filters %}
+            <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </th>
         <th data-col="letter">Для письма</th>
         <th data-col="address">Адрес</th>
         <th data-col="city">Город</th>

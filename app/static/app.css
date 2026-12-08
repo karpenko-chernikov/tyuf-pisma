@@ -311,6 +311,7 @@ table.book-table .is-col-hidden { display: none !important; }
 }
 .col-check input { width: auto; }
 col.c-name { width: 20%; }
+col.c-goal { width: 12%; }
 col.c-city { width: 11%; }
 col.c-region { width: 20%; }
 col.c-teams { width: 13%; }
