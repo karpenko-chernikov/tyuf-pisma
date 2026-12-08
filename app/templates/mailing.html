@@ -490,10 +490,12 @@
 
   const render = (state) => {
     const total = state.total || 0;
-    const done = state.sentOk + state.sentFail;
-    const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    // Полоса — по успешным (они уходят из очереди). Сбои остаются «не ушло» и могут
+    // повторяться в этой же сессии, поэтому не крутим знаменатель и не раздуваем %.
+    const pct = total ? Math.min(100, Math.round((state.sentOk / total) * 100)) : 0;
     fill.style.width = pct + "%";
-    meta.textContent = done + " / " + total + " · ушло " + state.sentOk + " · не ушло " + state.sentFail;
+    meta.textContent =
+      "ушло " + state.sentOk + " из " + total + " · не ушло " + state.sentFail;
     if (state.lastOrg) {
       detail.textContent = "Сейчас: " + state.lastOrg;
     } else if (state.message) {
@@ -575,10 +577,9 @@
         if (data.error && data.processed) {
           state.message = data.error;
         }
-        // если очередь была больше data-sendable (например, после сбоев) — подтянуть total
+        // total фиксируем на старте. remaining = ready+failed, поэтому
+        // «не ушло» остаются в очереди — их нельзя снова складывать с processed.
         const remaining = Number(data.remaining || 0);
-        const processed = state.sentOk + state.sentFail;
-        state.total = Math.max(state.total, processed + remaining);
         render(state);
         if (data.finished || (!data.processed && remaining === 0)) {
           finish(state, "");
