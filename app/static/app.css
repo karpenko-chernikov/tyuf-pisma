@@ -311,7 +311,7 @@ table.book-table .is-col-hidden { display: none !important; }
 }
 .col-check input { width: auto; }
 col.c-name { width: 20%; }
-col.c-goal { width: 12%; }
+col.c-goal { width: 11rem; }
 col.c-city { width: 11%; }
 col.c-region { width: 20%; }
 col.c-teams { width: 13%; }
@@ -792,18 +792,39 @@ button.text.danger:hover { color: #8b1e1e; }
 .mail-sheet .name {
   font-size: 16px;
 }
-/* колонка статуса — не сжимать чип до круга */
-.mail-sheet th:nth-child(4),
-.mail-sheet td:nth-child(4) {
+/* колонка статуса в списке писем — не сжимать чип до круга */
+.mail-sheet .mail-list th:nth-child(4),
+.mail-sheet .mail-list td:nth-child(4) {
   width: 1%;
   white-space: nowrap;
 }
-.mail-sheet td:nth-child(4) .chip {
+.mail-sheet .mail-list td:nth-child(4) .chip {
   display: inline-flex;
+}
+/* цель в подборе получателей — горизонтально, не ломать «школы РАН» */
+.mail-sheet.pick th.goal,
+.mail-sheet.pick td.goal {
+  width: 1%;
+  min-width: 10.5rem;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.mail-sheet.pick th.goal select.col-filter {
+  min-width: 9.5rem;
+  width: auto;
+}
+.mail-sheet.pick td.goal .tag-row {
+  margin-top: 0;
+  flex-wrap: nowrap;
+}
+.mail-sheet.pick td.goal .chip {
+  display: inline-flex;
+  white-space: nowrap;
 }
 .mail-sheet .name a { color: inherit; text-decoration: none; }
 .mail-sheet .name a:hover { color: var(--brand); }
 .mail-sheet col.c-check { width: 44px; }
+.mail-sheet.pick col.c-goal { width: 11rem; }
 /* проценты колонок — только у списка рассылок, не у журнала/ящиков/писем */
 .mail-campaigns th:nth-child(1),
 .mail-campaigns td:nth-child(1) { width: 38%; }

@@ -317,7 +317,7 @@
             <tr>
               <th class="check"><input type="checkbox" id="all" onclick="document.querySelectorAll('.pick-one').forEach(c=>c.checked=this.checked)" aria-label="Выбрать все"></th>
               <th>Школа</th>
-              <th class="th-filter">
+              <th class="goal th-filter">
                 <span class="th-label">Цель</span>
                 <select class="col-filter" name="tag" form="find" aria-label="Фильтр по цели" onchange="document.getElementById('find').requestSubmit()">
                   {% for item in tag_filters %}
@@ -347,7 +347,7 @@
                 {{ row.name or (row.teams[0].name if row.teams else "—") }}
                 {% if row.address %}<span class="addr">{{ row.address }}</span>{% endif %}
               </td>
-              <td>
+              <td class="goal">
                 {% if row.tags %}
                 <div class="tag-row">
                   {% for item in row.tags %}
