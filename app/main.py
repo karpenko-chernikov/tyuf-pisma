@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -107,6 +107,7 @@ REGION_TONE = {
 }
 TONE_COUNT = 20
 EMPTY_PLACE = "__none__"
+EMPTY_MAILING = "__none__"
 
 
 def tone_for(region):
@@ -132,6 +133,7 @@ def book_dataset(
     place: str = "",
     team: str = "",
     tag: str = "",
+    mailing: str = "",
     *,
     exclude_ids: set | None = None,
     dedupe_centers: bool = False,
@@ -141,9 +143,15 @@ def book_dataset(
     q = (q or "").strip()
     team = team if team in {"yes", "no"} and kind == db.KIND_SCHOOL else ""
     tag = (tag or "").strip()
+    mailing = (mailing or "").strip()
     known_tags = set(db.all_tags())
     if tag and tag != db.EMPTY_TAG and tag not in known_tags:
         tag = ""
+    mailing_options = mailings.all_mailing_options()
+    mailing_ids = {str(item["id"]) for item in mailing_options}
+    if mailing and mailing != EMPTY_MAILING and mailing not in mailing_ids:
+        mailing = ""
+    by_mailings = mailings.org_mailings_index()
     rows = db.schools(q) if kind == db.KIND_SCHOOL else db.centers(q)
     if kind == db.KIND_CENTER and dedupe_centers:
         # centers() размножает строки по людям — для выбора орг оставляем одну на id
@@ -159,6 +167,7 @@ def book_dataset(
         rows = [row for row in rows if row["id"] not in exclude_ids]
     for row in rows:
         paint(row)
+        row["mailings"] = by_mailings.get(row["id"], [])
     if team == "yes":
         rows = [row for row in rows if row.get("teams")]
     elif team == "no":
@@ -167,6 +176,11 @@ def book_dataset(
         rows = [row for row in rows if not row.get("tags")]
     elif tag:
         rows = [row for row in rows if tag in (row.get("tags") or [])]
+    if mailing == EMPTY_MAILING:
+        rows = [row for row in rows if not row.get("mailings")]
+    elif mailing:
+        mid = int(mailing)
+        rows = [row for row in rows if any(item["id"] == mid for item in (row.get("mailings") or []))]
     known = {row.get("region") or "" for row in rows}
     if place != EMPTY_PLACE and place not in known:
         place = ""
@@ -187,14 +201,16 @@ def book_dataset(
         "place": place,
         "team": team,
         "tag": tag,
+        "mailing": mailing,
         "rows": rows,
         "counts": counts,
         "count_label": label,
         "known_tags": sorted(known_tags, key=lambda name: name.casefold()),
+        "mailing_options": mailing_options,
     }
 
 
-def book_href_builder(kind, q, place, team, tag="", *, base="/"):
+def book_href_builder(kind, q, place, team, tag="", mailing="", *, base="/"):
     def href(
         next_kind=None,
         next_place=None,
@@ -203,6 +219,8 @@ def book_href_builder(kind, q, place, team, tag="", *, base="/"):
         drop_team=False,
         next_tag=None,
         drop_tag=False,
+        next_mailing=None,
+        drop_mailing=False,
         next_q=None,
         drop_q=False,
     ):
@@ -224,6 +242,10 @@ def book_href_builder(kind, q, place, team, tag="", *, base="/"):
             chosen_tag = tag if next_tag is None else next_tag
             if chosen_tag:
                 params["tag"] = chosen_tag
+        if not drop_mailing:
+            chosen_mailing = mailing if next_mailing is None else next_mailing
+            if chosen_mailing:
+                params["mailing"] = chosen_mailing
         return base + ("&" if "?" in base else "?") + urlencode(params)
 
     return href
@@ -237,6 +259,18 @@ def tag_filter_items(tag: str, known_tags: list[str]) -> list[dict]:
     return items
 
 
+def mailing_filter_items(mailing: str, options: list[dict]) -> list[dict]:
+    items = [{"key": "", "label": "Все", "on": mailing == ""}]
+    for item in options:
+        key = str(item["id"])
+        label = item["title"]
+        if item.get("count"):
+            label = f"{label} ({item['count']})"
+        items.append({"key": key, "label": label, "on": mailing == key})
+    items.append({"key": EMPTY_MAILING, "label": "Без рассылок", "on": mailing == EMPTY_MAILING})
+    return items
+
+
 @app.get("/")
 def book(
     request: Request,
@@ -245,17 +279,19 @@ def book(
     place: str = "",
     team: str = "",
     tag: str = "",
+    mailing: str = "",
     flash: str = "",
 ):
     if current_user(request) is None:
         return RedirectResponse("/login", status_code=303)
-    data = book_dataset(kind, q, place, team, tag)
+    data = book_dataset(kind, q, place, team, tag, mailing)
     kind = data["kind"]
     q = data["q"]
     place = data["place"]
     team = data["team"]
     tag = data["tag"]
-    href = book_href_builder(kind, q, place, team, tag, base="/")
+    mailing = data["mailing"]
+    href = book_href_builder(kind, q, place, team, tag, mailing, base="/")
     legend = []
     for region in sorted(data["counts"], key=lambda name: (name == "", name.casefold())):
         key = EMPTY_PLACE if region == "" else region
@@ -284,10 +320,12 @@ def book(
         place=place,
         team=team,
         tag=tag,
+        mailing=mailing,
         rows=data["rows"],
         legend=legend,
         team_filters=team_filters,
         tag_filters=tag_filter_items(tag, data["known_tags"]),
+        mailing_filters=mailing_filter_items(mailing, data["mailing_options"]),
         count_label=data["count_label"],
         school_href=href(db.KIND_SCHOOL),
         center_href=href(db.KIND_CENTER),
@@ -842,6 +880,7 @@ def mailing_detail(
     place: str = "",
     team: str = "",
     tag: str = "",
+    mailing_filter: str = Query("", alias="mailing"),
     flash: str = "",
     tpl: str = "",
 ):
@@ -853,14 +892,17 @@ def mailing_detail(
         return RedirectResponse("/mailings", status_code=303)
     letters = mailings.letters_for(mailing_id)
     taken = {row["org_id"] for row in letters}
-    data = book_dataset(kind, q, place, team, tag, exclude_ids=taken, dedupe_centers=True)
+    data = book_dataset(
+        kind, q, place, team, tag, mailing_filter, exclude_ids=taken, dedupe_centers=True
+    )
     kind = data["kind"]
     q = data["q"]
     place = data["place"]
     team = data["team"]
     tag = data["tag"]
+    mailing_filter = data["mailing"]
     base = f"/mailings/{mailing_id}"
-    href = book_href_builder(kind, q, place, team, tag, base=base)
+    href = book_href_builder(kind, q, place, team, tag, mailing_filter, base=base)
     legend = []
     for region in sorted(data["counts"], key=lambda name: (name == "", name.casefold())):
         key = EMPTY_PLACE if region == "" else region
@@ -898,9 +940,11 @@ def mailing_detail(
         place=place,
         team=team,
         tag=tag,
+        mailing_filter=mailing_filter,
         legend=legend,
         team_filters=team_filters,
         tag_filters=tag_filter_items(tag, data["known_tags"]),
+        mailing_filters=mailing_filter_items(mailing_filter, data["mailing_options"]),
         count_label=data["count_label"],
         school_href=href(db.KIND_SCHOOL),
         center_href=href(db.KIND_CENTER),

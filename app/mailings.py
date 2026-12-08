@@ -429,6 +429,48 @@ def history_for_org(org_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def org_mailings_index() -> dict[int, list[dict]]:
+    """org_id → [{id, title}, ...] по участию в рассылках (без дублей title)."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT l.org_id AS org_id, m.id AS mailing_id, m.title AS title
+            FROM mailing_letters l
+            JOIN mailings m ON m.id = l.mailing_id
+            ORDER BY m.id DESC
+            """
+        ).fetchall()
+    out: dict[int, list[dict]] = {}
+    seen: dict[int, set[int]] = {}
+    for row in rows:
+        oid = int(row["org_id"])
+        mid = int(row["mailing_id"])
+        if mid in seen.setdefault(oid, set()):
+            continue
+        seen[oid].add(mid)
+        out.setdefault(oid, []).append({"id": mid, "title": row["title"] or f"#{mid}"})
+    return out
+
+
+def all_mailing_options() -> list[dict]:
+    """Список рассылок для фильтра: [{id, title, count}]."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.id AS id, m.title AS title,
+                   COUNT(DISTINCT l.org_id) AS org_count
+            FROM mailings m
+            LEFT JOIN mailing_letters l ON l.mailing_id = m.id
+            GROUP BY m.id
+            ORDER BY m.id DESC
+            """
+        ).fetchall()
+    return [
+        {"id": int(row["id"]), "title": row["title"] or f"#{row['id']}", "count": int(row["org_count"] or 0)}
+        for row in rows
+    ]
+
+
 def _add_event(conn, letter_id: int, kind: str, detail: str = "", by_user: str = ""):
     conn.execute(
         "INSERT INTO mailing_events (letter_id, at, kind, detail, by_user) VALUES (?, ?, ?, ?, ?)",

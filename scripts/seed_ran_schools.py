@@ -168,9 +168,20 @@ def _find_match(entry: dict, orgs: list[dict], *, used: set[int] | None = None) 
         if hit:
             return hit
 
+    ec = _norm(entry.get("city") or "")
+    ename = _norm(entry.get("name") or "")
+    # точное совпадение город + имя (главная защита от дублей при повторном импорте)
+    if ename:
+        for org in orgs:
+            if org["id"] in used:
+                continue
+            if _norm(org.get("name") or "") == ename and (
+                not ec or _norm(org.get("city") or "") == ec or not _norm(org.get("city") or "")
+            ):
+                return org
+
     cands = []
     er = _region_key(entry.get("region") or "")
-    ec = _norm(entry.get("city") or "")
     en = _num(entry.get("name") or "")
     et = _tokens(entry.get("name") or "")
     for org in orgs:
@@ -187,7 +198,7 @@ def _find_match(entry: dict, orgs: list[dict], *, used: set[int] | None = None) 
             if not ec or org_city != ec:
                 continue
         score = _score(entry, org)
-        if score >= 7:
+        if score >= 6:
             cands.append((score, org))
     if not cands:
         return None

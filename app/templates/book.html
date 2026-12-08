@@ -81,6 +81,14 @@
             {% endfor %}
           </select>
         </th>
+        <th data-col="mailings" class="th-filter">
+          <span class="th-label">Рассылки</span>
+          <select class="col-filter" name="mailing" form="find" aria-label="Фильтр по рассылкам" onchange="document.getElementById('find').requestSubmit()">
+            {% for item in mailing_filters %}
+            <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </th>
         <th data-col="letter">Для письма</th>
         <th data-col="address">Адрес</th>
         <th data-col="city">Город</th>
@@ -117,6 +125,15 @@
           </div>
           {% else %}<span class="quiet">—</span>{% endif %}
         </td>
+        <td data-col="mailings">
+          {% if row.mailings %}
+          <div class="tag-row">
+            {% for item in row.mailings %}
+            <a class="chip mailing-chip" href="/mailings/{{ item.id }}">{{ item.title }}</a>
+            {% endfor %}
+          </div>
+          {% else %}<span class="quiet">—</span>{% endif %}
+        </td>
         <td data-col="letter">{{ cell(row.id, 'letter_name', row.letter_name, placeholder='для письма') }}</td>
         <td data-col="address">{{ cell(row.id, 'address', row.address, placeholder='адрес') }}</td>
         <td data-col="city">{{ cell(row.id, 'city', row.city) }}</td>
@@ -138,7 +155,7 @@
         <td data-col="note">{{ cell(row.id, 'note', row.note, placeholder='заметка') }}</td>
       </tr>
       {% else %}
-      <tr><td class="empty" colspan="14">{% if q or place or team or tag %}Ничего не нашлось.{% else %}В книге пока нет школ.{% endif %}</td></tr>
+      <tr><td class="empty" colspan="15">{% if q or place or team or tag or mailing %}Ничего не нашлось.{% else %}В книге пока нет школ.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -147,6 +164,14 @@
     <thead>
       <tr>
         <th data-col="name">Центр</th>
+        <th data-col="mailings" class="th-filter">
+          <span class="th-label">Рассылки</span>
+          <select class="col-filter" name="mailing" form="find" aria-label="Фильтр по рассылкам" onchange="document.getElementById('find').requestSubmit()">
+            {% for item in mailing_filters %}
+            <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </th>
         <th data-col="letter">Для письма</th>
         <th data-col="coverage">Охват</th>
         <th data-col="address">Адрес</th>
@@ -166,6 +191,15 @@
         <td class="name" data-col="name">
           <a class="org-link" href="/orgs/{{ row.id }}">{{ row.name or "—" }}</a>
         </td>
+        <td data-col="mailings">
+          {% if row.mailings %}
+          <div class="tag-row">
+            {% for item in row.mailings %}
+            <a class="chip mailing-chip" href="/mailings/{{ item.id }}">{{ item.title }}</a>
+            {% endfor %}
+          </div>
+          {% else %}<span class="quiet">—</span>{% endif %}
+        </td>
         <td data-col="letter">{{ cell(row.id, 'letter_name', row.letter_name, placeholder='для письма') }}</td>
         <td data-col="coverage">{{ cell(row.id, 'coverage', row.coverage, placeholder='охват') }}</td>
         <td data-col="address">{{ cell(row.id, 'address', row.address, placeholder='адрес') }}</td>
@@ -181,7 +215,7 @@
         <td data-col="note">{{ cell(row.id, 'note', row.note, placeholder='заметка') }}</td>
       </tr>
       {% else %}
-      <tr><td class="empty" colspan="12">{% if q or place or tag %}Ничего не нашлось.{% else %}В книге пока нет центров.{% endif %}</td></tr>
+      <tr><td class="empty" colspan="13">{% if q or place or tag or mailing %}Ничего не нашлось.{% else %}В книге пока нет центров.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -223,6 +257,7 @@
   const SCHOOL_COLS = [
     ["name", "Школа"],
     ["goal", "Цель"],
+    ["mailings", "Рассылки"],
     ["letter", "Для письма"],
     ["address", "Адрес"],
     ["city", "Город"],
@@ -238,6 +273,7 @@
   ];
   const CENTER_COLS = [
     ["name", "Центр"],
+    ["mailings", "Рассылки"],
     ["letter", "Для письма"],
     ["coverage", "Охват"],
     ["address", "Адрес"],

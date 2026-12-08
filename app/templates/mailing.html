@@ -311,7 +311,7 @@
         {% if kind == "school" %}
         <table aria-label="Школы для рассылки">
           <colgroup>
-            <col class="c-check"><col class="c-name"><col class="c-goal"><col class="c-city"><col class="c-region"><col class="c-teams"><col class="c-person"><col class="c-mail">
+            <col class="c-check"><col class="c-name"><col class="c-goal"><col class="c-mailings"><col class="c-city"><col class="c-region"><col class="c-teams"><col class="c-person"><col class="c-mail">
           </colgroup>
           <thead>
             <tr>
@@ -321,6 +321,14 @@
                 <span class="th-label">Цель</span>
                 <select class="col-filter" name="tag" form="find" aria-label="Фильтр по цели" onchange="document.getElementById('find').requestSubmit()">
                   {% for item in tag_filters %}
+                  <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
+                  {% endfor %}
+                </select>
+              </th>
+              <th class="mailings th-filter">
+                <span class="th-label">Рассылки</span>
+                <select class="col-filter" name="mailing" form="find" aria-label="Фильтр по рассылкам" onchange="document.getElementById('find').requestSubmit()">
+                  {% for item in mailing_filters %}
                   <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
                   {% endfor %}
                 </select>
@@ -352,6 +360,15 @@
                 <div class="tag-row">
                   {% for item in row.tags %}
                   <span class="chip tag-chip">{{ item }}</span>
+                  {% endfor %}
+                </div>
+                {% else %}<span class="dash">—</span>{% endif %}
+              </td>
+              <td class="mailings">
+                {% if row.mailings %}
+                <div class="tag-row">
+                  {% for item in row.mailings %}
+                  <span class="chip mailing-chip">{{ item.title }}</span>
                   {% endfor %}
                 </div>
                 {% else %}<span class="dash">—</span>{% endif %}
