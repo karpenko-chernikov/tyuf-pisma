@@ -23,8 +23,8 @@
     {% if place %}<input type="hidden" name="place" value="{{ place }}">{% endif %}
     <input name="q" id="q" value="{{ q }}" placeholder="Школа, город, команда или фамилия…" aria-label="Найти" autocomplete="off" spellcheck="false" enterkeyhint="search">
     <label class="tag-filter">
-      <span class="sr-only">Метка</span>
-      <select class="col-filter" name="tag" aria-label="Фильтр по метке" onchange="this.form.requestSubmit()">
+      <span class="sr-only">Цель</span>
+      <select class="col-filter" name="tag" aria-label="Фильтр по цели" onchange="this.form.requestSubmit()">
         {% for item in tag_filters %}
         <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
         {% endfor %}
@@ -71,6 +71,7 @@
     <thead>
       <tr>
         <th data-col="name">Школа</th>
+        <th data-col="goal">Цель</th>
         <th data-col="letter">Для письма</th>
         <th data-col="address">Адрес</th>
         <th data-col="city">Город</th>
@@ -97,13 +98,15 @@
       <tr class="tone-{{ row.tone }}" data-org="{{ row.id }}">
         <td class="name" data-col="name">
           <a class="org-link" href="/orgs/{{ row.id }}">{{ row.name or (row.teams[0].name if row.teams else "—") }}</a>
+        </td>
+        <td data-col="goal">
           {% if row.tags %}
           <div class="tag-row">
             {% for item in row.tags %}
             <span class="chip tag-chip">{{ item }}</span>
             {% endfor %}
           </div>
-          {% endif %}
+          {% else %}<span class="quiet">—</span>{% endif %}
         </td>
         <td data-col="letter">{{ cell(row.id, 'letter_name', row.letter_name, placeholder='для письма') }}</td>
         <td data-col="address">{{ cell(row.id, 'address', row.address, placeholder='адрес') }}</td>
@@ -126,7 +129,7 @@
         <td data-col="note">{{ cell(row.id, 'note', row.note, placeholder='заметка') }}</td>
       </tr>
       {% else %}
-      <tr><td class="empty" colspan="13">{% if q or place or team or tag %}Ничего не нашлось.{% else %}В книге пока нет школ.{% endif %}</td></tr>
+      <tr><td class="empty" colspan="14">{% if q or place or team or tag %}Ничего не нашлось.{% else %}В книге пока нет школ.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -210,6 +213,7 @@
 
   const SCHOOL_COLS = [
     ["name", "Школа"],
+    ["goal", "Цель"],
     ["letter", "Для письма"],
     ["address", "Адрес"],
     ["city", "Город"],

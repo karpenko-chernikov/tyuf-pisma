@@ -285,8 +285,8 @@
       {% if place %}<input type="hidden" name="place" value="{{ place }}">{% endif %}
       <input name="q" id="q" value="{{ q }}" placeholder="Школа, город, команда или фамилия…" aria-label="Найти" autocomplete="off" spellcheck="false">
       <label class="tag-filter">
-        <span class="sr-only">Метка</span>
-        <select class="col-filter" name="tag" aria-label="Фильтр по метке" onchange="this.form.requestSubmit()">
+        <span class="sr-only">Цель</span>
+        <select class="col-filter" name="tag" aria-label="Фильтр по цели" onchange="this.form.requestSubmit()">
           {% for item in tag_filters %}
           <option value="{{ item.key }}" {% if item.on %}selected{% endif %}>{{ item.label }}</option>
           {% endfor %}

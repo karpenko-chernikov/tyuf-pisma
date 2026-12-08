@@ -233,7 +233,7 @@ def tag_filter_items(tag: str, known_tags: list[str]) -> list[dict]:
     items = [{"key": "", "label": "Все", "on": tag == ""}]
     for name in known_tags:
         items.append({"key": name, "label": name, "on": tag == name})
-    items.append({"key": db.EMPTY_TAG, "label": "Без метки", "on": tag == db.EMPTY_TAG})
+    items.append({"key": db.EMPTY_TAG, "label": "Без цели", "on": tag == db.EMPTY_TAG})
     return items
 
 

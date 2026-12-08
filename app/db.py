@@ -20,6 +20,7 @@ TELEGRAM_WORKBOOK = Path(
 KIND_SCHOOL = "school"
 KIND_CENTER = "center"
 TAG_KARANDASH = "Для карандаша"
+TAG_RAN = "школы РАН"
 EMPTY_TAG = "__none__"
 
 
@@ -443,8 +444,9 @@ def all_tags() -> list[str]:
             """
         ).fetchall()
     tags = [row["tag"] for row in rows]
-    if TAG_KARANDASH not in tags:
-        tags = [TAG_KARANDASH, *tags]
+    for preset in (TAG_KARANDASH, TAG_RAN):
+        if preset not in tags:
+            tags = [preset, *tags]
     return tags
 
 
@@ -1130,7 +1132,7 @@ def log_org_diff(org_id: int, by_user: str, before: dict, after: dict | None = N
 
     before_tags = ", ".join(before.get("tags") or [])
     after_tags = ", ".join(after.get("tags") or [])
-    tag_line = _change_line("Метки", before_tags, after_tags)
+    tag_line = _change_line("Цель", before_tags, after_tags)
     if tag_line:
         lines.append(tag_line)
 

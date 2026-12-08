@@ -44,6 +44,8 @@ jobs:
             -v /var/www/tyuf-pisma/.env:/app/.env:ro \
             -v /var/www/tyuf-pisma/data:/app/data \
             -d tyuf-pisma
+          # импорт базовых школ РАН в смонтированную data/ (идемпотентно)
+          docker exec tyuf-pisma python scripts/seed_ran_schools.py
           docker image prune -f || true
           df -h / || true
           EOF
