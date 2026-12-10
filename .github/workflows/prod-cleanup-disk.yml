@@ -1,0 +1,49 @@
+name: Prod cleanup disk
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SSH key and pinned host key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Free disk without stopping live containers
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+              "$SSH_USER@$SSH_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+          echo "BEFORE:"
+          df -h /
+          docker system df || true
+          # dangling images/build cache/stopped containers — не трогаем running
+          docker container prune -f || true
+          docker image prune -af || true
+          docker builder prune -af || true
+          docker volume prune -f || true
+          # журналы и кэши
+          sudo journalctl --vacuum-size=50M || true
+          sudo apt-get clean || true
+          sudo rm -rf /var/tmp/* /tmp/* 2>/dev/null || true
+          # старые docker overlay leftovers иногда в /var/lib/docker
+          sudo truncate -s 0 /var/log/nginx/access.log 2>/dev/null || true
+          sudo truncate -s 0 /var/log/nginx/error.log 2>/dev/null || true
+          echo "AFTER:"
+          df -h /
+          docker system df || true
+          docker ps --format 'table {{.Names}}\t{{.Status}}' || true
+          # smoke: login page
+          curl -sS -o /dev/null -w "login_local %{http_code}\n" --max-time 5 http://127.0.0.1:8010/login || true
+          curl -sS -o /dev/null -w "mailings_new %{http_code}\n" --max-time 5 http://127.0.0.1:8010/mailings/new || true
+          EOF
