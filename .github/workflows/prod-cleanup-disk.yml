@@ -70,7 +70,10 @@ jobs:
           fi
 
           # Прошлый emergency-zip на том же диске не экономит место — убрать, PDF всё равно пересобираются
-          rm -f /var/www/tyuf-pisma/data/backups/sent-letter-pdfs-*.zip 2>/dev/null || true
+          echo "backups before:"; ls -lah /var/www/tyuf-pisma/data/backups 2>/dev/null || true
+          sudo rm -f /var/www/tyuf-pisma/data/backups/sent-letter-pdfs-*.zip 2>/dev/null || true
+          echo "backups after:"; ls -lah /var/www/tyuf-pisma/data/backups 2>/dev/null || true
+          du -sh /var/www/tyuf-pisma/data/backups 2>/dev/null || true
 
           cd /var/www/tyuf-pisma
           git fetch origin main || true
