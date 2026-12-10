@@ -1,0 +1,45 @@
+name: Prod debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SSH key and pinned host key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Inspect server
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+              "$SSH_USER@$SSH_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+          echo "HOST=$(hostname)"
+          echo "IP=$(curl -s --max-time 5 ifconfig.me || true)"
+          echo "DF:"
+          df -h / | head -5
+          echo "DOCKER:"
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || true
+          echo "APPDIR:"
+          ls -la /var/www/tyuf-pisma 2>/dev/null | head -20 || true
+          echo "GIT:"
+          cd /var/www/tyuf-pisma 2>/dev/null && git rev-parse --short HEAD && git log -1 --oneline || true
+          echo "LOGS:"
+          docker logs --tail 120 tyuf-pisma 2>&1 || true
+          echo "CURL_LOCAL:"
+          curl -sS -D- --max-time 5 -o /tmp/out.html -b /tmp/c.jar -c /tmp/c.jar http://127.0.0.1:8010/login | head -20 || true
+          head -c 200 /tmp/out.html || true
+          echo
+          # try hit mailings/new without auth (expect redirect)
+          curl -sS -D- --max-time 5 -o /dev/null http://127.0.0.1:8010/mailings/new | head -15 || true
+          EOF
