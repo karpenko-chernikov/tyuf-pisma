@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import imaplib
 import os
 import re
 import smtplib
@@ -52,6 +53,23 @@ SMTP_PRESETS = {
     "hotmail.com": ("smtp.office365.com", 587, "starttls"),
     "live.com": ("smtp.office365.com", 587, "starttls"),
     "nsu.ru": ("smtp.nsu.ru", 587, "starttls"),
+}
+
+# IMAP для копии в «Отправленные» (SMTP сам туда обычно не кладёт).
+IMAP_PRESETS = {
+    "gmail.com": ("imap.gmail.com", 993),
+    "googlemail.com": ("imap.gmail.com", 993),
+    "yandex.ru": ("imap.yandex.ru", 993),
+    "yandex.com": ("imap.yandex.com", 993),
+    "ya.ru": ("imap.yandex.ru", 993),
+    "mail.ru": ("imap.mail.ru", 993),
+    "bk.ru": ("imap.mail.ru", 993),
+    "inbox.ru": ("imap.mail.ru", 993),
+    "list.ru": ("imap.mail.ru", 993),
+    "internet.ru": ("imap.mail.ru", 993),
+    "outlook.com": ("outlook.office365.com", 993),
+    "hotmail.com": ("outlook.office365.com", 993),
+    "live.com": ("outlook.office365.com", 993),
 }
 
 
@@ -313,6 +331,92 @@ def _send_via_smtp(account: dict, msg: EmailMessage, smtp=None) -> None:
         _smtp_close(conn)
 
 
+def _imap_endpoint(account: dict) -> tuple[str, int] | None:
+    email = (account.get("email") or "").strip()
+    domain = email.rsplit("@", 1)[-1].casefold() if "@" in email else ""
+    if domain in IMAP_PRESETS:
+        return IMAP_PRESETS[domain]
+    smtp_host = (account.get("smtp_host") or "").strip().casefold()
+    if smtp_host.startswith("smtp."):
+        return ("imap." + smtp_host[5:], 993)
+    return None
+
+
+def _pick_sent_mailbox(imap: imaplib.IMAP4) -> str | None:
+    """Найти папку «Отправленные» по флагу \\Sent или типичным именам."""
+    typ, data = imap.list()
+    if typ != "OK" or not data:
+        return None
+    flagged: str | None = None
+    by_name: dict[str, str] = {}
+    for raw in data:
+        line = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+        # пример: (\HasNoChildren \Sent) "/" "Sent"
+        if '"' in line:
+            name = line.rsplit('"', 2)[-2]
+        else:
+            parts = line.split()
+            name = parts[-1] if parts else ""
+        if not name:
+            continue
+        by_name[name.casefold()] = name
+        if "\\sent" in line.casefold():
+            flagged = name
+    if flagged:
+        return flagged
+    for cand in (
+        "Sent",
+        "Sent Items",
+        "Sent Messages",
+        "INBOX.Sent",
+        "Отправленные",
+        "&BB4EQgQ,BEAEMAQyBDs-",  # UTF-7 «Отправленные» у Яндекса иногда так
+    ):
+        hit = by_name.get(cand.casefold())
+        if hit:
+            return hit
+    return None
+
+
+def _save_to_sent(account: dict, msg: EmailMessage) -> str:
+    """Положить копию в «Отправленные» по IMAP. Ошибки не роняют отправку."""
+    endpoint = _imap_endpoint(account)
+    if not endpoint:
+        return "imap unknown"
+    host, port = endpoint
+    user = account.get("username") or account["email"]
+    password = account.get("password") or ""
+    if not password:
+        return "no password"
+    imap = None
+    try:
+        imap = imaplib.IMAP4_SSL(host, port, timeout=45)
+        imap.login(user, password)
+        mailbox = _pick_sent_mailbox(imap)
+        if not mailbox:
+            return "sent folder not found"
+        typ, _ = imap.append(
+            mailbox,
+            "\\Seen",
+            imaplib.Time2Internaldate(time.time()),
+            msg.as_bytes(),
+        )
+        if typ != "OK":
+            return f"append {typ}"
+        return ""
+    except Exception as exc:
+        return str(exc)
+    finally:
+        if imap is not None:
+            try:
+                imap.logout()
+            except Exception:
+                try:
+                    imap.shutdown()
+                except Exception:
+                    pass
+
+
 def compose_for_letter(mailing: dict, letter: dict) -> dict:
     """Тема/текст с подстановкой и вложение для одного письма."""
     org = db.org_by_id(letter["org_id"])
@@ -409,7 +513,12 @@ def send_letter(
         )
         return {"ok": False, "error": str(exc), "reconnect": True}
 
+    sent_err = _save_to_sent(account, msg)
     note = f"Отправлено с {account['email']} → {to_addr}"
+    if sent_err:
+        note += f" (в «Отправленные» не удалось: {sent_err})"
+    else:
+        note += " · копия в «Отправленные»"
     mailings.mark_sent(letter_id, user_name, note)
     return {"ok": True, "error": "", "to": to_addr, "reconnect": False}
 
