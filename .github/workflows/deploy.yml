@@ -47,6 +47,8 @@ jobs:
           # импорт базовых школ РАН + слияние дублей (идемпотентно)
           docker exec tyuf-pisma python scripts/seed_ran_schools.py
           docker exec tyuf-pisma python scripts/dedupe_orgs.py
+          # bounce Gmail → цель «отправить с Яндекса» (идемпотентно)
+          docker exec tyuf-pisma python scripts/tag_yandex_bounces.py
           docker image prune -f || true
           df -h / || true
           EOF

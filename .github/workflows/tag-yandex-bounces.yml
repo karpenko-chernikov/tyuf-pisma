@@ -1,0 +1,40 @@
+name: Tag Yandex bounces
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tag-yandex-bounces
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SSH key and pinned host key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Apply tag on production DB
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+              "$SSH_USER@$SSH_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+          cd /var/www/tyuf-pisma
+          git fetch origin main
+          git checkout origin/main -- scripts/tag_yandex_bounces.py
+          if docker ps --format '{{.Names}}' | grep -qx tyuf-pisma; then
+            docker cp scripts/tag_yandex_bounces.py tyuf-pisma:/app/scripts/tag_yandex_bounces.py
+            docker exec tyuf-pisma python scripts/tag_yandex_bounces.py
+          else
+            python3 scripts/tag_yandex_bounces.py
+          fi
+          EOF
