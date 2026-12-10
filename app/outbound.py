@@ -10,16 +10,19 @@ import smtplib
 import ssl
 import time
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
 from app import db
 from app import mailings
 
 # Пауза между письмами — меньше шансов упереться в лимит SMTP/провайдера.
-DEFAULT_SEND_PAUSE = 1.0
+DEFAULT_SEND_PAUSE = 2.5
 # Сколько писем за один HTTP-запрос (прокси обычно рвёт длинные запросы).
-DEFAULT_BATCH_SIZE = 5
+DEFAULT_BATCH_SIZE = 3
+
+# Яндекс/провайдер режет массовую отправку — дальше крутить ту же пачку бессмысленно.
+_SPAM_MARKERS = ("spam", "5.7.1", "blocked by spam", "spamsource")
 
 DEFAULT_EMAIL_SUBJECT = "Приглашение на Открытый Всероссийский ТЮФ — {{school}}"
 
@@ -263,6 +266,13 @@ def _smtp_login(account: dict):
     _smtp_close(smtp)
 
 
+def _is_spam_reject(err: str) -> bool:
+    text = (err or "").casefold()
+    if "554" not in text and "reject" not in text and "blocked" not in text:
+        return "spam" in text
+    return any(marker in text for marker in _SPAM_MARKERS)
+
+
 def _build_message(
     *,
     account: dict,
@@ -274,9 +284,12 @@ def _build_message(
     msg = EmailMessage()
     from_name = (account.get("label") or "").strip()
     from_email = account["email"]
+    domain = from_email.rsplit("@", 1)[-1] if "@" in from_email else "localhost"
     msg["From"] = formataddr((from_name, from_email)) if from_name and from_name != from_email else from_email
     msg["To"] = to_addr
     msg["Subject"] = subject
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=domain)
     msg.set_content(body or "")
     for filename, data in attachments:
         msg.add_attachment(
@@ -401,12 +414,25 @@ def send_letter(
     return {"ok": True, "error": "", "to": to_addr, "reconnect": False}
 
 
-def _queue_for_mailing(mailing: dict, *, skip_sent: bool = True) -> tuple[list[dict], dict]:
-    """Очередь к отправке + счётчики пропусков."""
+def _queue_for_mailing(
+    mailing: dict,
+    *,
+    skip_sent: bool = True,
+    skip_ids: set[int] | None = None,
+) -> tuple[list[dict], dict]:
+    """Очередь к отправке + счётчики пропусков.
+
+    ready идут раньше failed: в одном прогоне сначала новые, без цикличного
+    повтора только что упавших. skip_ids — уже тронутые в этой сессии UI.
+    """
     skip_already = skip_no_mail = skip_no_pdf = skip_other = 0
-    queue: list[dict] = []
+    ready_rows: list[dict] = []
+    failed_rows: list[dict] = []
+    ignore = skip_ids or set()
     need_attach = int(mailing.get("email_attach") or 0) == 1
     for row in mailings.letters_for(mailing["id"]):
+        if row.get("id") in ignore:
+            continue
         status = row.get("status") or "new"
         if skip_sent and status in mailings.DONE_STATUSES:
             skip_already += 1
@@ -423,14 +449,17 @@ def _queue_for_mailing(mailing: dict, *, skip_sent: bool = True) -> tuple[list[d
         if status not in mailings.SENDABLE_STATUSES and status not in {"ready", "failed"}:
             skip_other += 1
             continue
-        queue.append(row)
+        if status == "failed":
+            failed_rows.append(row)
+        else:
+            ready_rows.append(row)
     skips = {
         "skip_sent": skip_already,
         "skip_no_mail": skip_no_mail,
         "skip_no_pdf": skip_no_pdf,
         "skip_other": skip_other,
     }
-    return queue, skips
+    return ready_rows + failed_rows, skips
 
 
 def mailing_status_counts(mailing_id: int) -> dict:
@@ -455,6 +484,7 @@ def send_mailing_batch(
     limit: int = DEFAULT_BATCH_SIZE,
     pause_sec: float = DEFAULT_SEND_PAUSE,
     skip_sent: bool = True,
+    skip_ids: list[int] | set[int] | None = None,
 ) -> dict:
     """Отправить до limit писем за один заход. Повторный вызов продолжает очередь."""
     mailing = mailings.get_mailing(mailing_id)
@@ -464,6 +494,8 @@ def send_mailing_batch(
         "processed": 0,
         "remaining": 0,
         "finished": True,
+        "spam_stop": False,
+        "attempted_ids": [],
         "skip_sent": 0,
         "skip_no_mail": 0,
         "skip_no_pdf": 0,
@@ -490,7 +522,14 @@ def send_mailing_batch(
     except (TypeError, ValueError):
         pause_sec = DEFAULT_SEND_PAUSE
 
-    queue, skips = _queue_for_mailing(mailing, skip_sent=skip_sent)
+    ignore: set[int] = set()
+    for raw in skip_ids or []:
+        try:
+            ignore.add(int(raw))
+        except (TypeError, ValueError):
+            continue
+
+    queue, skips = _queue_for_mailing(mailing, skip_sent=skip_sent, skip_ids=ignore)
     empty.update(skips)
     empty["status_counts"] = mailing_status_counts(mailing_id)
     if not queue:
@@ -505,7 +544,9 @@ def send_mailing_batch(
     batch = queue[:limit]
     ok = fail = 0
     errors: list[str] = []
+    attempted_ids: list[int] = []
     last_org = ""
+    spam_hit = False
     smtp = None
     try:
         smtp = _smtp_connect(account)
@@ -521,9 +562,11 @@ def send_mailing_batch(
         for idx, row in enumerate(batch):
             if idx > 0 and pause_sec > 0:
                 time.sleep(pause_sec)
+            letter_id = int(row["id"])
+            attempted_ids.append(letter_id)
             last_org = row.get("org_name") or ""
             result = send_letter(
-                row["id"],
+                letter_id,
                 user_name,
                 account=account,
                 smtp=smtp,
@@ -532,28 +575,36 @@ def send_mailing_batch(
                 ok += 1
                 continue
             fail += 1
+            err_text = str(result.get("error") or "")
             if len(errors) < 5:
-                errors.append(f"{last_org}: {result.get('error')}")
+                errors.append(f"{last_org}: {err_text}")
+            if _is_spam_reject(err_text):
+                spam_hit = True
+                errors.append(
+                    "Провайдер отклонил письмо как SPAM — останавливаем отправку, "
+                    "чтобы не усугублять блокировку. Подождите и попробуйте позже "
+                    "или смените ящик."
+                )
+                break
             if result.get("reconnect"):
                 _smtp_close(smtp)
                 smtp = None
                 try:
-                    time.sleep(min(2.0, pause_sec + 0.5))
+                    time.sleep(min(3.0, pause_sec + 0.5))
                     smtp = _smtp_connect(account)
                 except Exception as exc:
                     errors.append(f"Повторный вход в SMTP не удался: {exc}")
-                    # оставшиеся в этой пачке тоже не уйдут без соединения
-                    for left in batch[idx + 1 :]:
-                        fail += 1
-                        if len(errors) < 5:
-                            errors.append(f"{left.get('org_name')}: нет SMTP-соединения")
                     break
     finally:
         _smtp_close(smtp)
 
-    remaining_queue, _ = _queue_for_mailing(mailing, skip_sent=skip_sent)
+    # Не берём снова уже попробованные в этой сессии (в т.ч. свежие «не ушло»).
+    next_ignore = ignore | set(attempted_ids)
+    remaining_queue, _ = _queue_for_mailing(
+        mailing, skip_sent=skip_sent, skip_ids=next_ignore
+    )
     remaining = len(remaining_queue)
-    finished = remaining == 0
+    finished = remaining == 0 or spam_hit
     counts = mailing_status_counts(mailing_id)
     if ok or fail:
         db.log_activity(
@@ -562,6 +613,7 @@ def send_mailing_batch(
             detail=(
                 f"«{mailing.get('title') or mailing_id}» · пачка +{ok}/−{fail}, "
                 f"осталось {remaining}"
+                + (" · SPAM-стоп" if spam_hit else "")
             ),
             href=f"/mailings/{mailing_id}",
             ref_id=mailing_id,
@@ -572,6 +624,8 @@ def send_mailing_batch(
         "processed": ok + fail,
         "remaining": remaining,
         "finished": finished,
+        "spam_stop": spam_hit,
+        "attempted_ids": attempted_ids,
         "skip_sent": skips["skip_sent"],
         "skip_no_mail": skips["skip_no_mail"],
         "skip_no_pdf": skips["skip_no_pdf"],
@@ -608,6 +662,7 @@ def send_mailing(
     total_ok = total_fail = 0
     skips = None
     errors: list[str] = []
+    seen_ids: list[int] = []
     # защита от бесконечного цикла
     for _ in range(500):
         batch = send_mailing_batch(
@@ -616,6 +671,7 @@ def send_mailing(
             limit=DEFAULT_BATCH_SIZE,
             pause_sec=DEFAULT_SEND_PAUSE,
             skip_sent=skip_sent,
+            skip_ids=seen_ids,
         )
         if batch.get("error") and not batch.get("processed"):
             if skips is None:
@@ -630,6 +686,7 @@ def send_mailing(
             break
         total_ok += int(batch.get("ok") or 0)
         total_fail += int(batch.get("fail") or 0)
+        seen_ids.extend(int(i) for i in (batch.get("attempted_ids") or []))
         skips = {
             "skip_sent": batch.get("skip_sent", 0),
             "skip_no_mail": batch.get("skip_no_mail", 0),
@@ -638,7 +695,7 @@ def send_mailing(
         }
         if batch.get("error"):
             errors.append(batch["error"])
-        if batch.get("finished"):
+        if batch.get("finished") or batch.get("spam_stop"):
             break
         if not batch.get("processed"):
             break

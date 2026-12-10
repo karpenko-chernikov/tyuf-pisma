@@ -1193,6 +1193,7 @@ async def mailing_send_batch(request: Request, mailing_id: int):
         return JSONResponse({"ok": 0, "fail": 0, "error": "Рассылка не найдена", "finished": True}, status_code=404)
     limit = outbound.DEFAULT_BATCH_SIZE
     pause = outbound.DEFAULT_SEND_PAUSE
+    skip_ids: list[int] = []
     try:
         body = await request.json()
         if isinstance(body, dict):
@@ -1200,6 +1201,13 @@ async def mailing_send_batch(request: Request, mailing_id: int):
                 limit = body["limit"]
             if body.get("pause") is not None:
                 pause = body["pause"]
+            raw_skip = body.get("skip_ids") or []
+            if isinstance(raw_skip, list):
+                for item in raw_skip:
+                    try:
+                        skip_ids.append(int(item))
+                    except (TypeError, ValueError):
+                        continue
     except Exception:
         pass
     result = outbound.send_mailing_batch(
@@ -1207,6 +1215,7 @@ async def mailing_send_batch(request: Request, mailing_id: int):
         user.get("name") or "",
         limit=limit,
         pause_sec=pause,
+        skip_ids=skip_ids,
     )
     return JSONResponse(result)
 
