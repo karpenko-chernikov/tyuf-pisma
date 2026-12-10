@@ -32,7 +32,16 @@ jobs:
           cd /var/www/tyuf-pisma
           docker system prune -af || true
           docker builder prune -af || true
+          docker image prune -af || true
           df -h / || true
+          # Не начинать тяжёлый build на почти полном диске (иначе partial layers + 500 у nginx).
+          AVAIL_KB=$(df -Pk / | awk 'NR==2 {print $4}')
+          echo "free_kb=$AVAIL_KB"
+          if [ "${AVAIL_KB:-0}" -lt 1500000 ]; then
+            echo "ABORT: need >=1.5GB free on / before docker build (have ${AVAIL_KB} KB)."
+            echo "Run workflow «Prod cleanup disk» or expand the disk, then redeploy."
+            exit 1
+          fi
           git fetch origin main
           git reset --hard origin/main
           docker build -t tyuf-pisma .
