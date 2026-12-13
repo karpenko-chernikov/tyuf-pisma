@@ -1,0 +1,54 @@
+name: Check Minsk orgs
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SSH key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Query Belarus schools
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+              "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          docker exec tyuf-pisma python - <<'PY'
+          from app import db
+          with db.connect() as conn:
+              rows = conn.execute(
+                  """
+                  SELECT id, region, city, name, letter_name, IFNULL(deleted_at,'') AS deleted_at, phone, address
+                  FROM orgs
+                  WHERE kind='school'
+                    AND (
+                      region LIKE '%елар%' OR city LIKE '%инск%'
+                      OR letter_name IN ('Гимназия № 50','Гимназия № 61','Гимназия № 7','Гимназия № 5','Лицей БГУ','Лицей БНТУ','Минская международная гимназия')
+                      OR id IN (352,353,366,1017,1018,1019,1020)
+                    )
+                  ORDER BY id
+                  """
+              ).fetchall()
+              print('count', len(rows))
+              for r in rows:
+                  print(dict(r))
+              pe = conn.execute(
+                  """
+                  SELECT p.org_id, p.role, p.full_name, p.email
+                  FROM people p
+                  WHERE p.org_id IN (352,353,366,1017,1018,1019,1020) AND p.role='Директор'
+                  ORDER BY p.org_id
+                  """
+              ).fetchall()
+              print('people', len(pe))
+              for r in pe:
+                  print(dict(r))
+          PY
+          REMOTE
