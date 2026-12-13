@@ -185,21 +185,32 @@ def seed_file(path: Path) -> tuple[int, int]:
                 status = "created"
             else:
                 cur = conn.execute("SELECT note FROM orgs WHERE id = ?", (oid,)).fetchone()
+                # Имя/регион/город/адрес/телефон из JSON — источник истины для посева
+                # (иначе школа может остаться с пустым/чужим region и пропасть из фильтра).
                 conn.execute(
                     """
                     UPDATE orgs SET
-                      letter_name = CASE WHEN IFNULL(letter_name,'')='' THEN ? ELSE letter_name END,
-                      phone = CASE WHEN IFNULL(phone,'')='' THEN ? ELSE phone END,
-                      address = CASE WHEN IFNULL(address,'')='' THEN ? ELSE address END,
-                      region = CASE WHEN IFNULL(region,'')='' THEN ? ELSE region END,
-                      city = CASE WHEN IFNULL(city,'')='' THEN ? ELSE city END
+                      name = CASE WHEN IFNULL(?, '')='' THEN name ELSE ? END,
+                      letter_name = CASE WHEN IFNULL(?, '')='' THEN letter_name ELSE ? END,
+                      phone = CASE WHEN IFNULL(?, '')='' THEN phone ELSE ? END,
+                      address = CASE WHEN IFNULL(?, '')='' THEN address ELSE ? END,
+                      region = CASE WHEN IFNULL(?, '')='' THEN region ELSE ? END,
+                      city = CASE WHEN IFNULL(?, '')='' THEN city ELSE ? END,
+                      deleted_at = ''
                     WHERE id = ?
                     """,
                     (
+                        item.get("name") or "",
+                        item.get("name") or "",
+                        item.get("letter_name") or "",
                         item.get("letter_name") or "",
                         item.get("phone") or "",
+                        item.get("phone") or "",
+                        item.get("address") or "",
                         item.get("address") or "",
                         item.get("region") or "",
+                        item.get("region") or "",
+                        item.get("city") or "",
                         item.get("city") or "",
                         oid,
                     ),
