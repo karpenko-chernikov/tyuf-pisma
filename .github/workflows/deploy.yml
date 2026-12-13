@@ -85,8 +85,9 @@ jobs:
               -d tyuf-pisma
           fi
 
-          # импорт базовых школ РАН + слияние дублей (идемпотентно)
+          # импорт базовых школ РАН + Минск + слияние дублей (идемпотентно)
           docker exec tyuf-pisma python scripts/seed_ran_schools.py
+          docker exec tyuf-pisma python scripts/seed_orgs_json.py scripts/minsk_tyuf.json
           docker exec tyuf-pisma python scripts/dedupe_orgs.py
           # bounce Gmail → цель «отправить с Яндекса» (идемпотентно)
           docker exec tyuf-pisma python scripts/tag_yandex_bounces.py
