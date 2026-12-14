@@ -308,6 +308,135 @@ CENTER_LETTER_HTML = f"""
 </section>
 """.strip()
 
+# Письмо для базовых школ РАН: акцент на исследовательской деятельности, только РосТЮФ.
+RAN_LETTER_HTML = f"""
+<section class="letter">
+  {BRAND_HEADER}
+
+  <table class="head" width="100%">
+    <tr>
+      <td class="head-left" valign="top" style="width:130px;">
+        {{{{city}}}}<br/>
+        {{{{date}}}}
+      </td>
+      <td class="head-right" valign="top">
+        {{{{head_right}}}}
+      </td>
+    </tr>
+  </table>
+
+  <p class="greet">{{{{greeting}}}}</p>
+
+  <p>
+    Всероссийский оргкомитет Открытого Всероссийского турнира юных физиков
+    приглашает учащихся <b>{{{{school}}}}</b> принять участие
+    <b>в{NBSP}XLIX{NBSP}Открытом Всероссийском турнире юных физиков</b>,
+    который состоится <b>с{NBSP}15{NBSP}по{NBSP}21{NBSP}марта 2027{NBSP}года</b>
+    <b>в{NBSP}Москве</b>.
+  </p>
+  <p>
+    Одной из{NBSP}важнейших задач проекта «Базовые школы РАН» является развитие
+    исследовательской деятельности школьников, формирование у{NBSP}них навыков
+    научной работы и{NBSP}интереса к{NBSP}современным научным проблемам.
+    Турнир юных физиков непосредственно отвечает этим задачам: его участники
+    выполняют самостоятельные исследования сложных физических явлений, выдвигают
+    и{NBSP}проверяют гипотезы, проводят эксперименты, строят теоретические модели
+    и{NBSP}представляют результаты своей работы в{NBSP}научной дискуссии —
+    физическом бое.
+  </p>
+  <p>
+    Мы убеждены, что участие в{NBSP}Турнире может стать важной частью
+    исследовательской и{NBSP}образовательной деятельности базовых школ РАН,
+    предоставляя учащимся возможность пройти все основные этапы настоящего
+    научного исследования и{NBSP}обменяться результатами своей работы
+    со{NBSP}сверстниками из{NBSP}других регионов России.
+  </p>
+  <p>
+    <b>Что такое ТЮФ.</b> Это ежегодное командное состязание школьников
+    старших классов. Команды по{NBSP}всей стране и{NBSP}в{NBSP}мире решают
+    <b>одни и{NBSP}те{NBSP}же исследовательские задачи</b> по{NBSP}физике —
+    задания, на{NBSP}решение которых обычно уходит значительное время.
+    Их нет в{NBSP}школьных задачниках и{NBSP}на{NBSP}предметных олимпиадах.
+    На{NBSP}турнире каждая команда не{NBSP}только рассказывает своё решение,
+    но{NBSP}и{NBSP}слушает решения других команд, задаёт вопросы и{NBSP}ведёт
+    с{NBSP}ними дискуссию — <b>физический бой</b>.
+  </p>
+  <p>
+    Турнир <b>открытый</b>: в{NBSP}нём может принять участие любая команда.
+    Отборочные физические бои планируется провести в{NBSP}помещениях
+    <b>СУНЦ{NBSP}МГУ</b>; церемония открытия, финальный физический бой
+    и{NBSP}церемония закрытия — <b>на{NBSP}Физическом факультете МГУ</b>.
+  </p>
+  <p>
+    <b>Подготовка.</b> До{NBSP}начала турнира остаётся около четырёх месяцев —
+    этого достаточно, чтобы собрать команду и{NBSP}всерьёз поработать над{NBSP}задачами.
+    В{NBSP}комплекте турнира <b>17{NBSP}задач</b>; решать все необязательно.
+    Для{NBSP}уверенного участия во{NBSP}Всероссийском турнире обычно достаточно
+    подготовить <b>7–8{NBSP}задач</b> — подробности о{NBSP}формате боёв
+    и{NBSP}требованиях к{NBSP}команде приведены в{NBSP}регламенте:<br/>
+    <b>https://rosypt.ru/rules/</b>
+  </p>
+  <p>
+    В{NBSP}команде, включая капитана, обычно участвует 4–5 школьников;
+    команду сопровождает один или два научных руководителя. Участие для{NBSP}команд,
+    прошедших регистрацию, <b>бесплатное</b>. Оргкомитет дополнительно приглашает
+    независимых членов жюри.
+  </p>
+  <p>
+    Мы всячески готовы помочь вам на{NBSP}старте: можем созвониться, ответить
+    на{NBSP}вопросы о{NBSP}формате турнира, подготовке команды и{NBSP}организации
+    участия, помочь разобраться в{NBSP}регламенте и{NBSP}задачах. Полезные
+    материалы для{NBSP}подготовки опубликованы на{NBSP}сайте:<br/>
+    <b>https://rosypt.ru/materials/</b>
+  </p>
+  <p>
+    Просим рассмотреть возможность формирования школьной команды и{NBSP}пройти
+    предварительную регистрацию:<br/>
+    <b>https://forms.gle/eGmvdaaVeoZREoPH9</b>
+  </p>
+  <p>
+    Вскоре будет опубликовано второе информационное письмо: в{NBSP}нём мы укажем
+    расписание турнира, варианты размещения команд и{NBSP}другую полезную
+    организационную информацию. Руководители команд, прошедших
+    предрегистрацию, будут получать эти материалы на{NBSP}почту.
+  </p>
+  <p class="flush">
+    На{NBSP}вопросы о{NBSP}регистрации, подготовке и{NBSP}организации поездки ответят:
+  </p>
+  <p class="contact-line">
+    <b>{CONTACT_NIKITA}</b><br/>
+    {PHONE_NIKITA}, {MAIL_NIKITA}
+  </p>
+  <p class="contact-line">
+    <b>{CONTACT_ALEX}</b><br/>
+    {PHONE_ALEX}
+  </p>
+  <p class="flush">
+    Будем благодарны, если Вы направите информацию о{NBSP}турнире
+    заинтересованным преподавателям и{NBSP}учащимся.
+  </p>
+  <p>
+    <b>Приложения:</b> 1){NBSP}первое информационное письмо от{NBSP}8{NBSP}октября
+    2026{NBSP}г.; 2){NBSP}задания Российского и{NBSP}Международного ТЮФ 2027{NBSP}г.;
+    3){NBSP}полезные материалы — <b>https://rosypt.ru/materials/</b>
+  </p>
+
+  <p class="sign">С{NBSP}уважением,</p>
+  <table class="signers" width="100%">
+    <tr>
+      <td width="50%" valign="top">
+        <b>{CONTACT_NIKITA}</b><br/>
+        Президент Открытого Всероссийского<br/>турнира юных физиков
+      </td>
+      <td width="50%" valign="top">
+        <b>{CONTACT_ALEX}</b><br/>
+        Руководитель методической комиссии
+      </td>
+    </tr>
+  </table>
+</section>
+""".strip()
+
 INFO_LETTER_HTML = f"""
 <section class="letter">
   {BRAND_HEADER}
@@ -713,13 +842,85 @@ def _block_for_rect(page: pymupdf.Page, rect: pymupdf.Rect) -> dict | None:
     return None
 
 
+def _block_plain_with_bold(block: dict) -> tuple[str, list[bool]]:
+    """Текст блока как _block_plain + маска жирности по исходным span'ам.
+
+    Важно: жирность привязана к позиции, а не к подстроке. Иначе короткие
+    жирные куски вроде «юных»/«физиков» из «…турнире юных физиков» красят
+    то же слово раньше в абзаце («…турнира юных физиков»), где оно не жирное.
+    """
+    line_bits: list[tuple[str, list[bool]]] = []
+    for line in block.get("lines") or []:
+        chars: list[str] = []
+        mask: list[bool] = []
+        for span in line.get("spans") or []:
+            raw = (span.get("text") or "").replace("\xa0", " ")
+            bold = bool(span.get("flags", 0) & 2**4) or "Bold" in (span.get("font") or "")
+            for ch in raw:
+                chars.append(ch)
+                mask.append(bold)
+        s = "".join(chars)
+        start, end = 0, len(s)
+        while start < end and s[start].isspace():
+            start += 1
+        while end > start and s[end - 1].isspace():
+            end -= 1
+        if start >= end:
+            continue
+        line_bits.append((s[start:end], mask[start:end]))
+    if not line_bits:
+        return "", []
+    text_chars: list[str] = []
+    text_mask: list[bool] = []
+    for i, (piece, piece_mask) in enumerate(line_bits):
+        if i:
+            text_chars.append(" ")
+            text_mask.append(False)
+        text_chars.extend(piece)
+        text_mask.extend(piece_mask)
+    # как в _block_plain: схлопнуть повторяющиеся пробелы
+    out_t: list[str] = []
+    out_m: list[bool] = []
+    prev_space = False
+    for ch, bold in zip(text_chars, text_mask):
+        if ch == " ":
+            if prev_space:
+                continue
+            prev_space = True
+        else:
+            prev_space = False
+        out_t.append(ch)
+        out_m.append(bold)
+    return "".join(out_t), out_m
+
+
 def _block_plain(block: dict) -> str:
-    parts = []
-    for line in block.get("lines", []):
-        raw = "".join(span["text"] for span in line.get("spans", []))
-        parts.append(raw.replace("\xa0", " ").strip())
-    text = " ".join(p for p in parts if p)
-    return re.sub(r" {2,}", " ", text)
+    return _block_plain_with_bold(block)[0]
+
+
+def _replace_keeping_bold(
+    text: str, mask: list[bool], needle: str, value: str
+) -> tuple[str, list[bool]]:
+    """Подставить value вместо needle, сохранив/перенеся жирность placeholder'а."""
+    if not needle or needle not in text:
+        return text, mask
+    out_t: list[str] = []
+    out_m: list[bool] = []
+    i = 0
+    while True:
+        idx = text.find(needle, i)
+        if idx < 0:
+            out_t.extend(text[i:])
+            out_m.extend(mask[i:])
+            break
+        out_t.extend(text[i:idx])
+        out_m.extend(mask[i:idx])
+        # жирность всего значения — как у исходного {{поля}}
+        vb = mask[idx] if idx < len(mask) else False
+        out_t.extend(value)
+        out_m.extend([vb] * len(value))
+        i = idx + len(needle)
+    return "".join(out_t), out_m
 
 
 def _wrap_line(text: str, font: pymupdf.Font, size: float, width: float) -> list[str]:
@@ -740,8 +941,28 @@ def _wrap_line(text: str, font: pymupdf.Font, size: float, width: float) -> list
     return lines
 
 
+def _segments_from_mask(text: str, mask: list[bool]) -> list[tuple[str, bool]]:
+    if not text:
+        return []
+    if len(mask) != len(text):
+        mask = (mask + [False] * len(text))[: len(text)]
+    segs: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(text):
+        j = i + 1
+        while j < len(text) and mask[j] == mask[i]:
+            j += 1
+        segs.append((text[i:j], mask[i]))
+        i = j
+    return segs
+
+
 def _segment_bold(text: str, bold_chunks: list[str]) -> list[tuple[str, bool]]:
-    """Разбить текст на чередующиеся обычные/жирные фрагменты по bold_chunks."""
+    """Разбить текст на чередующиеся обычные/жирные фрагменты по bold_chunks.
+
+    Устаревающий путь: для переписывания абзаца используйте маску позиций
+    (_block_plain_with_bold), иначе короткие chunk'и красят чужие вхождения.
+    """
     if not text:
         return []
     mask = [False] * len(text)
@@ -753,16 +974,8 @@ def _segment_bold(text: str, bold_chunks: list[str]) -> list[tuple[str, bool]]:
                 break
             for i in range(idx, idx + len(chunk)):
                 mask[i] = True
-            start = idx + 1
-    segs: list[tuple[str, bool]] = []
-    i = 0
-    while i < len(text):
-        j = i + 1
-        while j < len(text) and mask[j] == mask[i]:
-            j += 1
-        segs.append((text[i:j], mask[i]))
-        i = j
-    return segs
+            start = idx + max(1, len(chunk))
+    return _segments_from_mask(text, mask)
 
 
 def _seg_width(seg: str, bold: bool, font: pymupdf.Font, bold_font: pymupdf.Font, size: float) -> float:
@@ -886,33 +1099,13 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                     if bid in used_blocks:
                         continue
                     used_blocks.add(bid)
-                    plain = _block_plain(block)
+                    # жирность — маска по позициям span'ов (не поиск подстрок)
+                    plain, bold_mask = _block_plain_with_bold(block)
                     for other in hits:
-                        plain = plain.replace(f"{{{{{other['key']}}}}}", other["value"])
-                        plain = plain.replace(f"{{{{ {other['key']} }}}}", other["value"])
-                    # жирность из исходных span'ов блока + значения жирных {{полей}}
-                    bold_chunks: list[str] = []
-                    for line in block.get("lines") or []:
-                        for span in line.get("spans") or []:
-                            span_bold = bool(span.get("flags", 0) & 2**4) or "Bold" in (
-                                span.get("font") or ""
+                        for needle in (f"{{{{{other['key']}}}}}", f"{{{{ {other['key']} }}}}"):
+                            plain, bold_mask = _replace_keeping_bold(
+                                plain, bold_mask, needle, other["value"]
                             )
-                            if not span_bold:
-                                continue
-                            raw = (span.get("text") or "").replace("\xa0", " ").strip()
-                            if not raw:
-                                continue
-                            filled = raw
-                            for other in hits:
-                                filled = filled.replace(f"{{{{{other['key']}}}}}", other["value"])
-                                filled = filled.replace(f"{{{{ {other['key']} }}}}", other["value"])
-                            filled = filled.strip()
-                            if filled and filled not in bold_chunks:
-                                bold_chunks.append(filled)
-                    for h in hits:
-                        if h.get("bold") and h["value"] and h["value"] not in bold_chunks:
-                            if h["value"] in plain:
-                                bold_chunks.append(h["value"])
                     # кегль абзаца — как у соседнего обычного текста, не у {{school}}
                     body_size = _block_body_size(block, hit["size"] or 13.0)
                     para_jobs.append(
@@ -920,7 +1113,7 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                             "bbox": pymupdf.Rect(block["bbox"]),
                             "text": plain,
                             "size": body_size,
-                            "bold_chunks": bold_chunks,
+                            "bold_mask": bold_mask,
                             "safe_bottom": hit["safe_bottom"],
                         }
                     )
@@ -933,7 +1126,7 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                 # расширяем redaction вниз, если длинное название даёт больше строк
                 size0 = job["size"]
                 leading0 = size0 * 1.38
-                segs0 = _segment_bold(job["text"], job["bold_chunks"])
+                segs0 = _segments_from_mask(job["text"], job["bold_mask"])
                 wrapped0 = _wrap_segments(segs0, font, bold_font, size0, job["bbox"].width)
                 need_h = max(job["bbox"].height, len(wrapped0) * leading0 + size0 * 0.35)
                 bottom = min(job["safe_bottom"], job["bbox"].y0 + need_h)
@@ -949,7 +1142,7 @@ def _fill_pdf_placeholders(src: Path, dst: Path, data: dict) -> list[str]:
                 # не уменьшаем кегль абзаца — иначе первый абзац с {{school}} мельче остальных
                 size = job["size"]
                 leading = size * 1.38
-                segs = _segment_bold(job["text"], job["bold_chunks"])
+                segs = _segments_from_mask(job["text"], job["bold_mask"])
                 box = job.get("write_bbox") or job["bbox"]
                 wrapped = _wrap_segments(segs, font, bold_font, size, box.width)
                 y = box.y0 + size * 0.8
