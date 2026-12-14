@@ -33,11 +33,26 @@ jobs:
           LETTER_ID: ${{ inputs.letter_id }}
         run: |
           ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
-              "$SSH_USER@$SSH_HOST" \
-              "docker exec -e MAILING_ID=$MAILING_ID -e LETTER_ID=$LETTER_ID tyuf-pisma python -c \"
+              "$SSH_USER@$SSH_HOST" "MAILING_ID=$MAILING_ID LETTER_ID=$LETTER_ID bash -s" <<'EOF'
+          set -euo pipefail
+          echo "GIT=$(cd /var/www/tyuf-pisma && git rev-parse --short HEAD)"
+          echo "PORTS:"
+          ss -lntp 2>/dev/null | grep -E '8010|19903|8000' || netstat -lntp 2>/dev/null | grep -E '8010|19903|8000' || true
+          docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Status}}' || true
+          docker exec -e MAILING_ID="$MAILING_ID" -e LETTER_ID="$LETTER_ID" tyuf-pisma \
+            python -c '
           import os
-          from app import mailings
-          mid = int(os.environ['MAILING_ID'])
-          lid = int(os.environ['LETTER_ID'])
-          print(mailings.generate_letters(mid, 'deploy', only_ids=[lid]))
-          \""
+          from app import db, mailings
+          mid = int(os.environ["MAILING_ID"])
+          lid = int(os.environ["LETTER_ID"])
+          with db.connect() as conn:
+              rows = conn.execute("select id, title from mailings order by id").fetchall()
+              print("MAILINGS:", [dict(r) for r in rows])
+              letter = conn.execute(
+                  "select id, mailing_id, org_name, status from mailing_letters where id=?",
+                  (lid,),
+              ).fetchone()
+              print("LETTER", lid, dict(letter) if letter else None)
+          print("GEN", mailings.generate_letters(mid, "deploy", only_ids=[lid]))
+          '
+          EOF
