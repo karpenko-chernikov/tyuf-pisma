@@ -85,10 +85,10 @@ jobs:
               -d tyuf-pisma
           fi
 
-          # импорт базовых школ РАН + слияние дублей, затем Минск (после dedupe)
+          # импорт базовых школ РАН + слияние дублей, затем Минск / СПб зональный (после dedupe)
           docker exec tyuf-pisma python scripts/seed_ran_schools.py
           docker exec tyuf-pisma python scripts/dedupe_orgs.py
-          docker exec tyuf-pisma python scripts/seed_orgs_json.py scripts/minsk_tyuf.json
+          docker exec tyuf-pisma python scripts/seed_orgs_json.py scripts/minsk_tyuf.json scripts/spb_zonal_tyuf_2026.json
           docker exec tyuf-pisma python scripts/check_belarus_orgs.py
           # bounce Gmail → цель «отправить с Яндекса» (идемпотентно)
           docker exec tyuf-pisma python scripts/tag_yandex_bounces.py

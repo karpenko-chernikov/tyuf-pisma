@@ -148,8 +148,10 @@ def _ensure_team(conn, org_id: int, team: dict) -> None:
     key = name.casefold().replace("ё", "е")
     for t in conn.execute("SELECT id, name, participation FROM teams WHERE org_id = ?", (org_id,)):
         if t["name"].casefold().replace("ё", "е") == key:
-            if part and not (t["participation"] or "").strip():
-                conn.execute("UPDATE teams SET participation = ? WHERE id = ?", (part, t["id"]))
+            old = (t["participation"] or "").strip()
+            if part and part not in old:
+                merged = f"{old}; {part}" if old else part
+                conn.execute("UPDATE teams SET participation = ? WHERE id = ?", (merged, t["id"]))
             return
     conn.execute(
         "INSERT INTO teams (org_id, name, participation) VALUES (?, ?, ?)",
@@ -219,6 +221,11 @@ def seed_file(path: Path) -> tuple[int, int]:
                 rich = item.get("note") or ""
                 if rich and (not note or note.startswith("поиск:") or rich.split(":")[0] not in note):
                     if "Бурятский ТЮФ" in rich and "Бурятский ТЮФ" not in note:
+                        conn.execute(
+                            "UPDATE orgs SET note = ? WHERE id = ?",
+                            ((note + ("\n" if note else "") + rich).strip(), oid),
+                        )
+                    elif "XXVII зональный" in rich and "XXVII зональный" not in note:
                         conn.execute(
                             "UPDATE orgs SET note = ? WHERE id = ?",
                             ((note + ("\n" if note else "") + rich).strip(), oid),
