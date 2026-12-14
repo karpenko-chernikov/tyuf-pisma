@@ -1,0 +1,43 @@
+name: Regen letter PDF
+
+on:
+  workflow_dispatch:
+    inputs:
+      mailing_id:
+        description: Mailing id
+        required: true
+        type: string
+      letter_id:
+        description: Letter id
+        required: true
+        type: string
+
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SSH key and pinned host key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Regenerate letter PDF on server
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          MAILING_ID: ${{ inputs.mailing_id }}
+          LETTER_ID: ${{ inputs.letter_id }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+              "$SSH_USER@$SSH_HOST" \
+              "docker exec -e MAILING_ID=$MAILING_ID -e LETTER_ID=$LETTER_ID tyuf-pisma python -c \"
+          import os
+          from app import mailings
+          mid = int(os.environ['MAILING_ID'])
+          lid = int(os.environ['LETTER_ID'])
+          print(mailings.generate_letters(mid, 'deploy', only_ids=[lid]))
+          \""
