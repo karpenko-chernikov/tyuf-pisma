@@ -6,6 +6,7 @@ python scripts/seed_orgs_json.py \
   scripts/voronezh_mostyuf.json \
   scripts/minsk_tyuf.json \
   scripts/spb_zonal_tyuf_2026.json \
+  scripts/staraya_russa_gymnasium.json \
   || echo "seed_orgs_json skipped"
 python scripts/seed_karandash_schools.py \
   || echo "seed_karandash_schools skipped"
